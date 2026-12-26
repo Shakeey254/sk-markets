@@ -133,7 +133,7 @@ export class OAuthTokenExchangeService {
             // - client_id: your OAuth2 client ID
             // - code_verifier: the PKCE code verifier (proves we initiated the auth flow)
 
-            const clientId = '34iyPrjO2DiW7I7WDjB2B';
+            const clientId = '35aOsG3jalQIKiac5nNoH';
 
             const protocol = window.location.protocol;
             const host = window.location.host;
