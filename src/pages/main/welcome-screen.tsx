@@ -9,8 +9,9 @@ type TWelcomeScreenProps = {
 const WelcomeScreen: React.FC<TWelcomeScreenProps> = ({ onContinue }) => (
     <main className='welcome-screen'>
         <div className='welcome-screen__content'>
-            <span className='welcome-screen__eyebrow'>SK MARKETS</span>
-            <h1>Welcome to <span>SK Markets</span></h1>
+            <h1 style={{ color: '#ffffff', fontWeight: 900, letterSpacing: '-1px' }}>
+                Welcome to <span style={{ color: '#00c853' }}>SK Markets</span>
+            </h1>
             <p>
                 <Localize i18n_default_text='XML Bots, Pro AI, Bulk Trader, Dual Edge, Copy Trading. Stake in KSh.' />
             </p>
