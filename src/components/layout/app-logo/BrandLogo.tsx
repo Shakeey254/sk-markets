@@ -5,16 +5,25 @@ type TBrandLogoProps = {
     className?: string;
 };
 
-export const BrandLogo = ({ width = 160, height = 40, className = '' }: TBrandLogoProps) => {
+export const BrandLogo = ({ className = '' }: TBrandLogoProps) => {
     return (
-        <img
-            src='/logo.png'
-            alt='SK Markets'
+        <span
             aria-label='SK Markets'
-            width={width}
-            height={height}
             className={className}
-            style={{ objectFit: 'contain', display: 'block' }}
-        />
+            style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontSize: '22px',
+                fontWeight: 900,
+                letterSpacing: '0.5px',
+                lineHeight: 1,
+                whiteSpace: 'nowrap',
+                fontFamily: 'Arial, Helvetica, sans-serif',
+            }}
+        >
+            <span style={{ color: '#ffffff' }}>SK</span>
+            <span style={{ color: '#00c853' }}>MARKETS</span>
+        </span>
     );
 };
