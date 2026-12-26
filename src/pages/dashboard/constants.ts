@@ -9,14 +9,14 @@ export type TSidebarItem = {
 export const SIDEBAR_INTRO = (): TSidebarItem[] => [
     {
         label: localize('Guide'),
-        content: [{ data: localize('The Bag - your automated trading partner') }],
+        content: [{ data: localize('SK Markets - your automated trading partner') }],
         link: true,
     },
     {
         label: localize('FAQs'),
         content: [
             {
-                data: localize('What is Deriv Bot?'),
+                data: localize('What is SK Markets?'),
                 faq_id: 'faq-0',
             },
             {
