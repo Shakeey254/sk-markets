@@ -15,11 +15,10 @@ type TCardProps = {
 };
 
 const Cards = observer(({ is_mobile }: TCardProps) => {
-    const { dashboard, load_modal, quick_strategy } = useStore();
+    const { dashboard, load_modal } = useStore();
     const { toggleLoadModal, setActiveTabIndex } = load_modal;
     const { isDesktop } = useDevice();
     const { onCloseDialog, dialog_options, is_dialog_open, setActiveTab, setPreviewOnPopup } = dashboard;
-    const { setFormVisibility } = quick_strategy;
 
     const cards = [
         {
@@ -35,12 +34,11 @@ const Cards = observer(({ is_mobile }: TCardProps) => {
         },
         {
             num: '02',
-            title: 'Premium Bots',
-            desc: 'Ready-made quick strategies. Set stake and run.',
-            btn: 'Open Strategies →',
+            title: 'Free Bots',
+            desc: 'Free Bots and Premium Bots. Load and trade.',
+            btn: 'Open Free Bots →',
             callback: () => {
-                setActiveTab(DBOT_TABS.BOT_BUILDER);
-                setFormVisibility(true);
+                setActiveTab(1 as any);
             },
         },
         {
