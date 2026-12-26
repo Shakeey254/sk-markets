@@ -9,8 +9,13 @@ type TWelcomeScreenProps = {
 const WelcomeScreen: React.FC<TWelcomeScreenProps> = ({ onContinue }) => (
     <main className='welcome-screen'>
         <div className='welcome-screen__content'>
-            <span className='welcome-screen__eyebrow'>THEEBAGG.SITE</span>
-            <h1><Localize i18n_default_text='Welcome to The Bag.' /></h1>
+            <img
+                src='/logo.png'
+                alt='SK Markets'
+                style={{ width: '280px', maxWidth: '80%', height: 'auto', objectFit: 'contain', marginBottom: '16px' }}
+            />
+            <span className='welcome-screen__eyebrow'>SK MARKETS</span>
+            <h1><Localize i18n_default_text='Welcome to SK Markets.' /></h1>
             <p>
                 <Localize i18n_default_text='Your all-in-one workspace for automated trading, smart bots, and real-time market insights.' />
             </p>
@@ -29,7 +34,7 @@ const WelcomeScreen: React.FC<TWelcomeScreenProps> = ({ onContinue }) => (
                 </div>
             </div>
             <button type='button' className='welcome-screen__continue' onClick={onContinue}>
-                <Localize i18n_default_text='Enter The Bag' />
+                <Localize i18n_default_text='Enter SK Markets' />
                 <span aria-hidden='true'>-&gt;</span>
             </button>
         </div>
