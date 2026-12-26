@@ -33,10 +33,23 @@ const WelcomeScreen: React.FC<TWelcomeScreenProps> = ({ onContinue }) => (
                     <span><Localize i18n_default_text='Tick analysis' /></span>
                 </div>
             </div>
-            <button type='button' className='welcome-screen__continue' onClick={onContinue}>
-                <Localize i18n_default_text='Enter SK Markets' />
-                <span aria-hidden='true'>-&gt;</span>
-            </button>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap', marginTop: '24px' }}>
+                <button
+                    type='button'
+                    onClick={onContinue}
+                    style={{ background: '#00aaff', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '10px', fontSize: '16px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                    Log In and Trade &gt;
+                </button>
+                <a
+                    href='https://t.deriv.link?t=SKUWPJA83Q4S'
+                    target='_blank'
+                    rel='noopener noreferrer'
+                    style={{ background: '#fff', color: '#0a1628', padding: '14px 28px', borderRadius: '10px', fontSize: '16px', fontWeight: 700, textDecoration: 'none', display: 'inline-block' }}
+                >
+                    Create Free Account
+                </a>
+            </div>
         </div>
     </main>
 );
