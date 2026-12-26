@@ -1,9 +1,6 @@
 import React from 'react';
-import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
-import Text from '@/components/shared_ui/text';
 import { useStore } from '@/hooks/useStore';
-import { localize } from '@deriv-com/translations';
 import { useDevice } from '@deriv-com/ui';
 import Announcements from './announcements';
 import Cards from './cards';
@@ -13,56 +10,27 @@ type TMobileIconGuide = {
 };
 
 const DashboardComponent = observer(({ handleTabChange }: TMobileIconGuide) => {
-    const { load_modal, dashboard, client } = useStore();
-    const { dashboard_strategies } = load_modal;
-    const { active_tab } = dashboard;
-    const has_dashboard_strategies = !!dashboard_strategies?.length;
+    const { dashboard, client } = useStore();
     const { isDesktop, isTablet } = useDevice();
+    const loginid = (client as any)?.loginid || 'Trader';
+    void dashboard;
 
     return (
-        <React.Fragment>
-            <div
-                className='tab__dashboard'
-            >
-                <div className='tab__dashboard__content'>
-                    {client.is_logged_in && (
-                        <Announcements is_mobile={!isDesktop} is_tablet={isTablet} handleTabChange={handleTabChange} />
-                    )}
-                    <div className='quick-panel'>
-                        <div
-                            className={classNames('tab__dashboard__header', {
-                                'tab__dashboard__header--listed': isDesktop && has_dashboard_strategies,
-                            })}
-                        >
-                            {!has_dashboard_strategies && (
-                                <Text
-                                    className='title'
-                                    as='h2'
-                                    color='prominent'
-                                    size={isDesktop ? 'sm' : 's'}
-                                    lineHeight='xxl'
-                                    weight='bold'
-                                >
-                                    {localize('Load or build your bot')}
-                                </Text>
-                            )}
-                            <Text
-                                as='p'
-                                color='prominent'
-                                lineHeight='s'
-                                size={isDesktop ? 's' : 'xxs'}
-                                className={classNames('subtitle', { 'subtitle__has-list': has_dashboard_strategies })}
-                            >
-                                {localize(
-                                    'Import a bot from your computer or Google Drive, build it from scratch, or start with a quick strategy.'
-                                )}
-                            </Text>
-                        </div>
-                        <Cards has_dashboard_strategies={has_dashboard_strategies} is_mobile={!isDesktop} />
-                    </div>
-                </div>
+        <div className='tab__dashboard' style={{ background: 'radial-gradient(circle at 80% 10%, rgba(0,200,83,.25), transparent 35%), #050b14', minHeight: '100%', color: '#fff', padding: '24px 16px' }}>
+            <div className='tab__dashboard__content' style={{ maxWidth: '1100px', margin: '0 auto' }}>
+                {client.is_logged_in && (
+                    <Announcements is_mobile={!isDesktop} is_tablet={isTablet} handleTabChange={handleTabChange} />
+                )}
+                <p style={{ color: '#00e676', fontWeight: 800, letterSpacing: '2px', margin: '24px 0 8px' }}>SK MARKETS</p>
+                <h2 style={{ fontSize: 'clamp(28px,5vw,48px)', fontWeight: 900, margin: '0 0 10px', color: '#fff' }}>
+                    Hello, <span style={{ color: '#00c853' }}>{loginid}</span>
+                </h2>
+                <p style={{ color: '#cbd5e1', fontSize: '17px', margin: '0 0 28px' }}>
+                    “Discipline first. Profit follows.”
+                </p>
+                <Cards has_dashboard_strategies={false} is_mobile={!isDesktop} />
             </div>
-        </React.Fragment>
+        </div>
     );
 });
 
