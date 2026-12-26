@@ -13,8 +13,8 @@ export const BrandLogo = ({ className = '' }: TBrandLogoProps) => {
             style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                fontSize: '22px',
+                gap: '8px',
+                fontSize: '20px',
                 fontWeight: 900,
                 letterSpacing: '0.5px',
                 lineHeight: 1,
@@ -22,7 +22,16 @@ export const BrandLogo = ({ className = '' }: TBrandLogoProps) => {
                 fontFamily: 'Arial, Helvetica, sans-serif',
             }}
         >
-            <span style={{ color: 'currentColor' }}>SK</span>
+            <span
+                style={{
+                    background: '#00c853',
+                    color: '#ffffff',
+                    padding: '5px 7px',
+                    borderRadius: '6px',
+                }}
+            >
+                SK
+            </span>
             <span style={{ color: '#00c853' }}>MARKETS</span>
         </span>
     );
