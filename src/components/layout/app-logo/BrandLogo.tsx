@@ -22,7 +22,7 @@ export const BrandLogo = ({ className = '' }: TBrandLogoProps) => {
                 fontFamily: 'Arial, Helvetica, sans-serif',
             }}
         >
-            <span style={{ color: '#ffffff' }}>SK</span>
+            <span style={{ color: '#050b14' }}>SK</span>
             <span style={{ color: '#00c853' }}>MARKETS</span>
         </span>
     );
