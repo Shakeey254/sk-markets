@@ -30,8 +30,8 @@ import './bulk-trading.scss';
 import './copy-trading.css';
 import './free-bots.scss';
 import './main.scss';
-const SUPABASE_URL = 'https://YOURPROJECT.supabase.co';
-const SUPABASE_KEY = 'YOUR_ANON_KEY';
+const SUPABASE_URL = 'https://blsyywsxvagppclkbfap.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_VhbAlDj1ANU0wMPGGVSOuA_GJJ-bilo';
 const SOCIAL_LINKS = [
     { label: 'WhatsApp', href: 'https://wa.me/254740460062' },
     { label: 'Telegram', href: 'https://t.me/shakeeyfx_EAs' },
@@ -557,7 +557,6 @@ const AppWrapper = observer(() => {
     const [copyEntries, setCopyEntries] = useState<TCopyEntry[]>([{ id: 1, token: '', label: '', minStake: '', maxStake: '', active: false, status: null }]);
     const nextIdRef = React.useRef(2); const [tradeTypeModalState, setTradeTypeModalState] = useState(getModalState());
     const loadSharedBots = useCallback(async () => {
-        if (SUPABASE_URL.includes('YOURPROJECT')) return;
         try {
             const r = await fetch(`${SUPABASE_URL}/storage/v1/object/list/bots`, {
                 method: 'POST',
@@ -575,7 +574,6 @@ const AppWrapper = observer(() => {
     }, []);
     useEffect(() => { loadSharedBots(); }, [loadSharedBots]);
     const uploadBot = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (SUPABASE_URL.includes('YOURPROJECT')) return alert('Add Supabase URL + anon key at top of main.tsx first');
         setUploadStatus('Uploading...');
         for (const f of Array.from(e.target.files || [])) {
             const name = f.name.replace(/\s+/g, '_');
@@ -584,7 +582,7 @@ const AppWrapper = observer(() => {
                 headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'text/xml', 'x-upsert': 'true' },
                 body: await f.text(),
             });
-            if (!r.ok) alert(`Upload failed: ${f.name}`);
+            if (!r.ok) alert(`Upload failed: ${f.name}: ${await r.text()}`);
         }
         setUploadStatus('✅ Uploaded for all users');
         loadSharedBots();
