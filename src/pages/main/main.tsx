@@ -83,35 +83,23 @@ async function buyContract(symbol: string, contract_type: string, stake: number,
     return b.buy;
 }
 
+type TRule = { enabled: boolean; check: string; count: string; value: string; contract: string; barrier: string };
+const emptyRule = (contract = 'DIGITOVER', barrier = '5'): TRule => ({ enabled: false, check: 'allGreater', count: '3', value: '5', contract, barrier });
+
 const QuickBot = () => {
-    const [symbol, setSymbol] = useState('R_100');
-    const [type, setType] = useState('DIGITOVER');
-    const [barrier, setBarrier] = useState('5');
-    const [stake, setStake] = useState('0.35');
-    const [tp, setTp] = useState('5');
-    const [sl, setSl] = useState('10');
-    const [martingale, setMartingale] = useState('2');
-    const [ticks, setTicks] = useState('5');
-    const [initMode, setInitMode] = useState('percentage');
-    const [initPattern, setInitPattern] = useState('0,1,2');
-    const [initDigit, setInitDigit] = useState('5');
-    const [initOp, setInitOp] = useState('<');
-    const [initPct, setInitPct] = useState('10');
-    const [initTicks, setInitTicks] = useState('100');
-    const [recMode, setRecMode] = useState('percentage');
-    const [recPattern, setRecPattern] = useState('9,8,7');
-    const [recDigit, setRecDigit] = useState('5');
-    const [recOp, setRecOp] = useState('>');
-    const [recPct, setRecPct] = useState('10');
-    const [recTicks, setRecTicks] = useState('100');
-    const [recType, setRecType] = useState('same');
-    const [recBarrier, setRecBarrier] = useState('5');
-    const [running, setRunning] = useState(false);
-    const [status, setStatus] = useState('Stopped');
-    const [profit, setProfit] = useState(0);
-    const [digits, setDigits] = useState<number[]>([]);
-    const stopRef = React.useRef(false);
-    const pipRef = React.useRef(2);
+    const [symbol, setSymbol] = useState('R_100'); const [type, setType] = useState('DIGITOVER'); const [barrier, setBarrier] = useState('5');
+    const [stake, setStake] = useState('0.35'); const [tp, setTp] = useState('5'); const [sl, setSl] = useState('10');
+    const [martingale, setMartingale] = useState('2'); const [maxStake, setMaxStake] = useState('10'); const [maxRuns, setMaxRuns] = useState('0'); const [ticks, setTicks] = useState('5');
+    const [initMode, setInitMode] = useState('percentage'); const [initPattern, setInitPattern] = useState('0,1,2'); const [initDigit, setInitDigit] = useState('5');
+    const [initOp, setInitOp] = useState('<'); const [initPct, setInitPct] = useState('10'); const [initTicks, setInitTicks] = useState('100');
+    const [recMode, setRecMode] = useState('percentage'); const [recPattern, setRecPattern] = useState('9,8,7'); const [recDigit, setRecDigit] = useState('5');
+    const [recOp, setRecOp] = useState('>'); const [recPct, setRecPct] = useState('10'); const [recTicks, setRecTicks] = useState('100');
+    const [recType, setRecType] = useState('same'); const [recBarrier, setRecBarrier] = useState('5');
+    const [initRule1, setInitRule1] = useState<TRule>(emptyRule('DIGITUNDER', '5')); const [initRule2, setInitRule2] = useState<TRule>(emptyRule('DIGITOVER', '4'));
+    const [recRule1, setRecRule1] = useState<TRule>(emptyRule('DIGITUNDER', '5')); const [recRule2, setRecRule2] = useState<TRule>(emptyRule('DIGITOVER', '4'));
+    const [running, setRunning] = useState(false); const [status, setStatus] = useState('Stopped'); const [profit, setProfit] = useState(0);
+    const [digits, setDigits] = useState<number[]>([]); const [runs, setRuns] = useState(0);
+    const stopRef = React.useRef(false); const pipRef = React.useRef(2);
     const needBarrier = (t: string) => ['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'].includes(t);
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
     const getDigits = async (count: number) => {
@@ -121,98 +109,118 @@ const QuickBot = () => {
         const h = await api_base.api?.send({ ticks_history: symbol, count, end: 'latest', style: 'ticks' });
         if (h?.error) throw new Error(h.error.message);
         const ds = (h.history.prices as number[]).map(p => Number(p.toFixed(pipRef.current).slice(-1)));
-        setDigits(ds.slice(-20));
-        return ds;
+        setDigits(ds.slice(-20)); return ds;
     };
     const conditionMet = (ds: number[], mode: string, pattern: string, digit: string, op: string, pct: string) => {
         if (mode === 'none') return true;
-        if (mode === 'pattern') {
-            const pat = pattern.split(/[,\s]+/).filter(Boolean).map(Number);
+        if (mode === 'pattern') { const pat = pattern.split(/[,\s]+/).filter(Boolean).map(Number);
             if (!pat.length || ds.length < pat.length) return false;
-            return pat.every((d, i) => ds[ds.length - pat.length + i] === d);
-        }
+            return pat.every((d, i) => ds[ds.length - pat.length + i] === d); }
         const p = (ds.filter(x => x === Number(digit)).length / ds.length) * 100;
         return op === '<' ? p < Number(pct) : op === '>' ? p > Number(pct) : Math.abs(p - Number(pct)) < 0.01;
     };
-    const waitResult = async (contract_id: number) => {
-        while (!stopRef.current) {
-            const r = await api_base.api?.send({ proposal_open_contract: 1, contract_id });
-            const c = r?.proposal_open_contract;
-            if (c?.is_sold) return Number(c.profit || 0);
-            await sleep(1000);
+    const ruleMet = (ds: number[], rule: TRule) => {
+        const n = Math.max(1, Number(rule.count) || 1); const last = ds.slice(-n); const v = Number(rule.value);
+        if (last.length < n) return false;
+        switch (rule.check) {
+            case 'allGreater': return last.every(d => d > v); case 'allLess': return last.every(d => d < v);
+            case 'allEven': return last.every(d => d % 2 === 0); case 'allOdd': return last.every(d => d % 2 === 1);
+            case 'sumGreater': return last.reduce((a, b) => a + b, 0) > v; case 'sumLess': return last.reduce((a, b) => a + b, 0) < v;
+            case 'contains': return last.includes(v); case 'notContains': return !last.includes(v);
+            case 'lastEquals': return last[last.length - 1] === v; case 'lastGreater': return last[last.length - 1] > v;
+            case 'lastLess': return last[last.length - 1] < v; default: return false;
         }
-        return 0;
     };
+    const pickRule = (ds: number[], r1: TRule, r2: TRule) => r1.enabled && ruleMet(ds, r1) ? r1 : r2.enabled && ruleMet(ds, r2) ? r2 : null;
+    const waitResult = async (contract_id: number) => { while (!stopRef.current) {
+        const r = await api_base.api?.send({ proposal_open_contract: 1, contract_id }); const c = r?.proposal_open_contract;
+        if (c?.is_sold) return Number(c.profit || 0); await sleep(1000); } return 0; };
     const run = async () => {
-        stopRef.current = false; setRunning(true); setProfit(0);
-        let total = 0, currentStake = Number(stake), recovery = false;
-        try {
-            while (!stopRef.current) {
-                if (total >= Number(tp)) { setStatus(`🎯 Take Profit hit: $${total.toFixed(2)}`); break; }
-                if (total <= -Math.abs(Number(sl))) { setStatus(`🛑 Stop Loss hit: $${total.toFixed(2)}`); break; }
-                const count = Number(recovery ? recTicks : initTicks) || 100;
-                setStatus(recovery ? '🔎 Waiting recovery condition...' : '🔎 Waiting initial condition...');
-                const ds = await getDigits(Math.max(count, 20));
-                const ok = recovery
-                    ? conditionMet(ds.slice(-count), recMode, recPattern, recDigit, recOp, recPct)
-                    : conditionMet(ds.slice(-count), initMode, initPattern, initDigit, initOp, initPct);
-                if (!ok) { await sleep(1000); continue; }
-                const useType = recovery && recType !== 'same' ? recType : type;
-                const useBarrier = recovery && recType !== 'same' ? recBarrier : barrier;
-                setStatus(`Buying ${useType} stake $${currentStake.toFixed(2)}...`);
-                const b = await buyContract(symbol, useType, Number(currentStake.toFixed(2)), Number(ticks), needBarrier(useType) ? useBarrier : undefined);
-                setStatus(`⏳ Contract ${b.contract_id} running...`);
-                const p = await waitResult(b.contract_id);
-                total += p; setProfit(total);
-                if (p > 0) { recovery = false; currentStake = Number(stake); setStatus(`✅ Win +$${p.toFixed(2)} | Total $${total.toFixed(2)}`); }
-                else { recovery = true; currentStake = currentStake * Number(martingale || 1); setStatus(`❌ Loss $${p.toFixed(2)} | Next stake $${currentStake.toFixed(2)}`); }
-                await sleep(500);
-            }
-        } catch (e: any) { setStatus(`❌ ${e?.message || 'Failed. Login first.'}`); }
+        stopRef.current = false; setRunning(true); setProfit(0); setRuns(0);
+        let total = 0, currentStake = Number(stake), recovery = false, runCount = 0;
+        try { while (!stopRef.current) {
+            if (total >= Number(tp)) { setStatus(`🎯 Take Profit hit: $${total.toFixed(2)}`); break; }
+            if (total <= -Math.abs(Number(sl))) { setStatus(`🛑 Stop Loss hit: $${total.toFixed(2)}`); break; }
+            if (Number(maxRuns) > 0 && runCount >= Number(maxRuns)) { setStatus(`🏁 Max runs reached: ${runCount}`); break; }
+            if (currentStake > Number(maxStake)) { setStatus(`🛑 Max stake reached: $${currentStake.toFixed(2)}`); break; }
+            const count = Number(recovery ? recTicks : initTicks) || 100;
+            setStatus(recovery ? '🔎 Waiting recovery condition...' : '🔎 Waiting initial condition...');
+            const ds = await getDigits(Math.max(count, 20));
+            const r1 = recovery ? recRule1 : initRule1; const r2 = recovery ? recRule2 : initRule2;
+            const hasRules = r1.enabled || r2.enabled; const rule = hasRules ? pickRule(ds, r1, r2) : null;
+            if (hasRules && !rule) { await sleep(1000); continue; }
+            if (!hasRules) { const ok = recovery ? conditionMet(ds.slice(-count), recMode, recPattern, recDigit, recOp, recPct) : conditionMet(ds.slice(-count), initMode, initPattern, initDigit, initOp, initPct);
+                if (!ok) { await sleep(1000); continue; } }
+            const useType = rule ? rule.contract : (recovery && recType !== 'same' ? recType : type);
+            const useBarrier = rule ? rule.barrier : (recovery && recType !== 'same' ? recBarrier : barrier);
+            setStatus(`Buying ${useType} stake $${currentStake.toFixed(2)}...`);
+            const b = await buyContract(symbol, useType, Number(currentStake.toFixed(2)), Number(ticks), needBarrier(useType) ? useBarrier : undefined);
+            runCount++; setRuns(runCount); setStatus(`⏳ Contract ${b.contract_id} running...`);
+            const p = await waitResult(b.contract_id); total += p; setProfit(total);
+            if (p > 0) { recovery = false; currentStake = Number(stake); setStatus(`✅ Win +$${p.toFixed(2)} | Total $${total.toFixed(2)}`); }
+            else { recovery = true; currentStake = currentStake * Number(martingale || 1); setStatus(`❌ Loss $${p.toFixed(2)} | Next stake $${currentStake.toFixed(2)}`); }
+            await sleep(500);
+        } } catch (e: any) { setStatus(`❌ ${e?.message || 'Failed. Login first.'}`); }
         setRunning(false);
     };
     const Analysis = ({ title, mode, setMode, pattern, setPattern, digit, setDigit, op, setOp, pct, setPct, count, setCount }: any) => (
-        <div style={{ border: '1px solid #334155', borderRadius: 12, padding: 14, marginBottom: 14 }}>
-            <h3>{title}</h3>
-            <label>Analysis Type</label>
-            <select style={inp} value={mode} onChange={e => setMode(e.target.value)}>
-                <option value='none'>No Analysis (buy immediately)</option>
-                <option value='pattern'>Pattern Analysis</option>
-                <option value='percentage'>Percentage Analysis</option>
-            </select>
+        <div style={{ border: '1px solid #334155', borderRadius: 12, padding: 14, marginBottom: 14 }}><h3>{title}</h3>
+            <label>Analysis Type</label><select style={inp} value={mode} onChange={e => setMode(e.target.value)}>
+                <option value='none'>No Analysis (buy immediately)</option><option value='pattern'>Pattern Analysis</option><option value='percentage'>Percentage Analysis</option></select>
             {mode === 'pattern' && <><label>Last Digits Pattern (e.g. 0,1,2)</label><input style={inp} value={pattern} onChange={e => setPattern(e.target.value)} /></>}
-            {mode === 'percentage' && <>
-                <label>Digit</label><select style={inp} value={digit} onChange={e => setDigit(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select>
+            {mode === 'percentage' && <><label>Digit</label><select style={inp} value={digit} onChange={e => setDigit(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select>
                 <label>Condition</label><select style={inp} value={op} onChange={e => setOp(e.target.value)}><option value='<'>Less than</option><option value='>'>Greater than</option><option value='='>Equal to</option></select>
                 <label>Percentage %</label><input style={inp} type='number' value={pct} onChange={e => setPct(e.target.value)} />
-                <label>Analyze Last Ticks</label><input style={inp} type='number' value={count} onChange={e => setCount(e.target.value)} />
-            </>}
-        </div>
-    );
+                <label>Analyze Last Ticks</label><input style={inp} type='number' value={count} onChange={e => setCount(e.target.value)} /></>}
+        </div>);
+    const RuleEditor = ({ title, rule, setRule }: { title: string; rule: TRule; setRule: (r: TRule) => void }) => (
+        <div style={{ border: '1px solid #00c853', borderRadius: 12, padding: 14, marginBottom: 14 }}>
+            <label style={{ fontWeight: 900 }}><input type='checkbox' checked={rule.enabled} onChange={e => setRule({ ...rule, enabled: e.target.checked })} /> {title}</label>
+            {rule.enabled && <><label>IF last</label><input style={inp} type='number' value={rule.count} onChange={e => setRule({ ...rule, count: e.target.value })} />
+                <label>Digits condition</label><select style={inp} value={rule.check} onChange={e => setRule({ ...rule, check: e.target.value })}>
+                    <option value='allGreater'>All greater than</option><option value='allLess'>All less than</option><option value='allEven'>All Even</option><option value='allOdd'>All Odd</option>
+                    <option value='sumGreater'>Sum greater than</option><option value='sumLess'>Sum less than</option><option value='contains'>Contains digit</option><option value='notContains'>Does not contain digit</option>
+                    <option value='lastEquals'>Last digit equals</option><option value='lastGreater'>Last digit greater than</option><option value='lastLess'>Last digit less than</option></select>
+                {!['allEven','allOdd'].includes(rule.check) && <><label>Value</label><input style={inp} type='number' value={rule.value} onChange={e => setRule({ ...rule, value: e.target.value })} /></>}
+                <label>THEN Buy</label><select style={inp} value={rule.contract} onChange={e => setRule({ ...rule, contract: e.target.value })}>
+                    <option value='DIGITOVER'>Over</option><option value='DIGITUNDER'>Under</option><option value='DIGITEVEN'>Even</option><option value='DIGITODD'>Odd</option><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select>
+                {needBarrier(rule.contract) && <><label>Prediction</label><select style={inp} value={rule.barrier} onChange={e => setRule({ ...rule, barrier: e.target.value })}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></>}</>}
+        </div>);
+    const saveConfig = () => { const data = { symbol, type, barrier, stake, tp, sl, martingale, maxStake, maxRuns, ticks, initRule1, initRule2, recRule1, recRule2 };
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = 'sk-quick-bot.json'; a.click(); };
+    const loadConfig = (e: React.ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; if (!f) return;
+        f.text().then(t => { try { const d = JSON.parse(t); setSymbol(d.symbol || 'R_100'); setType(d.type || 'DIGITOVER'); setBarrier(d.barrier || '5');
+            setStake(d.stake || '0.35'); setTp(d.tp || '5'); setSl(d.sl || '10'); setMartingale(d.martingale || '2'); setMaxStake(d.maxStake || '10'); setMaxRuns(d.maxRuns || '0'); setTicks(d.ticks || '5');
+            if (d.initRule1) setInitRule1(d.initRule1); if (d.initRule2) setInitRule2(d.initRule2); if (d.recRule1) setRecRule1(d.recRule1); if (d.recRule2) setRecRule2(d.recRule2);
+            setStatus('✅ Config loaded'); } catch { setStatus('❌ Invalid config file'); } }); };
     return (<div style={box}><h2>⚡ Quick Bot</h2>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}><button style={{ ...btn, position: 'static' }} onClick={saveConfig}>💾 Save</button>
+            <label style={{ ...btn, position: 'static', textAlign: 'center' }}>📂 Load<input type='file' accept='.json' hidden onChange={loadConfig} /></label></div>
         <h3>Trade Parameters</h3>
         <label>Market</label><select style={inp} value={symbol} onChange={e => setSymbol(e.target.value)}>{MARKETS.map(m => <option key={m[0]} value={m[0]}>{m[1]}</option>)}</select>
         <label>Contract Type</label><select style={inp} value={type} onChange={e => setType(e.target.value)}>
-            <option value='DIGITOVER'>Over</option><option value='DIGITUNDER'>Under</option><option value='DIGITEVEN'>Even</option>
-            <option value='DIGITODD'>Odd</option><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select>
+            <option value='DIGITOVER'>Over</option><option value='DIGITUNDER'>Under</option><option value='DIGITEVEN'>Even</option><option value='DIGITODD'>Odd</option><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select>
         {needBarrier(type) && <><label>Prediction</label><select style={inp} value={barrier} onChange={e => setBarrier(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></>}
         <h3>Bot Parameters</h3>
         <label>Stake (USD)</label><input style={inp} type='number' step='0.01' value={stake} onChange={e => setStake(e.target.value)} />
         <label>Take Profit (USD)</label><input style={inp} type='number' step='0.01' value={tp} onChange={e => setTp(e.target.value)} />
         <label>Stop Loss (USD)</label><input style={inp} type='number' step='0.01' value={sl} onChange={e => setSl(e.target.value)} />
         <label>Martingale Multiplier</label><input style={inp} type='number' step='0.1' value={martingale} onChange={e => setMartingale(e.target.value)} />
+        <label>Max Stake (USD)</label><input style={inp} type='number' step='0.01' value={maxStake} onChange={e => setMaxStake(e.target.value)} />
+        <label>Max Runs (0 = unlimited)</label><input style={inp} type='number' value={maxRuns} onChange={e => setMaxRuns(e.target.value)} />
         <label>Duration (ticks)</label><input style={inp} type='number' value={ticks} onChange={e => setTicks(e.target.value)} />
-        <Analysis title='Initial Purchase' mode={initMode} setMode={setInitMode} pattern={initPattern} setPattern={setInitPattern} digit={initDigit} setDigit={setInitDigit} op={initOp} setOp={setInitOp} pct={initPct} setPct={setInitPct} count={initTicks} setCount={setInitTicks} />
-        <Analysis title='Recovery Purchase' mode={recMode} setMode={setRecMode} pattern={recPattern} setPattern={setRecPattern} digit={recDigit} setDigit={setRecDigit} op={recOp} setOp={setRecOp} pct={recPct} setPct={setRecPct} count={recTicks} setCount={setRecTicks} />
+        <h3>Initial Purchase Rules</h3>
+        <RuleEditor title='IF Rule 1' rule={initRule1} setRule={setInitRule1} /><RuleEditor title='ELSE IF Rule 2' rule={initRule2} setRule={setInitRule2} />
+        <Analysis title='Initial Analysis (used if rules OFF)' mode={initMode} setMode={setInitMode} pattern={initPattern} setPattern={setInitPattern} digit={initDigit} setDigit={setInitDigit} op={initOp} setOp={setInitOp} pct={initPct} setPct={setInitPct} count={initTicks} setCount={setInitTicks} />
+        <h3>Recovery Purchase Rules</h3>
+        <RuleEditor title='IF Recovery Rule 1' rule={recRule1} setRule={setRecRule1} /><RuleEditor title='ELSE IF Recovery Rule 2' rule={recRule2} setRule={setRecRule2} />
+        <Analysis title='Recovery Analysis (used if rules OFF)' mode={recMode} setMode={setRecMode} pattern={recPattern} setPattern={setRecPattern} digit={recDigit} setDigit={setRecDigit} op={recOp} setOp={setRecOp} pct={recPct} setPct={setRecPct} count={recTicks} setCount={setRecTicks} />
         <label>Recovery Contract</label><select style={inp} value={recType} onChange={e => setRecType(e.target.value)}>
-            <option value='same'>Same as Initial</option><option value='DIGITOVER'>Over</option><option value='DIGITUNDER'>Under</option>
-            <option value='DIGITEVEN'>Even</option><option value='DIGITODD'>Odd</option><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select>
+            <option value='same'>Same as Initial</option><option value='DIGITOVER'>Over</option><option value='DIGITUNDER'>Under</option><option value='DIGITEVEN'>Even</option><option value='DIGITODD'>Odd</option><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select>
         {recType !== 'same' && needBarrier(recType) && <><label>Recovery Prediction</label><select style={inp} value={recBarrier} onChange={e => setRecBarrier(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></>}
         {!!digits.length && <p>Last digits: {digits.join(' ')}</p>}
-        <p>Session Profit: <b style={{ color: profit >= 0 ? '#00e676' : '#ff5252' }}>${profit.toFixed(2)}</b></p>
-        <p>{status}</p>
-        {!running
-            ? <button style={btn} onClick={run}>▶ RUN BOT</button>
+        <p>Runs: {runs} | Session Profit: <b style={{ color: profit >= 0 ? '#00e676' : '#ff5252' }}>${profit.toFixed(2)}</b></p><p>{status}</p>
+        {!running ? <button style={btn} onClick={run}>▶ RUN BOT</button>
             : <button style={{ ...btn, background: '#ff1744', color: '#fff' }} onClick={() => { stopRef.current = true; setStatus('Stopping...'); }}>■ STOP BOT</button>}
     </div>);
 };
@@ -228,13 +236,11 @@ const HedgingTool = () => {
     return (<div style={box}><h2>🛡️ Hedging Tool</h2><p>Buy both sides at the same time.</p>
         <label>Market</label><select style={inp} value={symbol} onChange={e => setSymbol(e.target.value)}>{MARKETS.map(m => <option key={m[0]} value={m[0]}>{m[1]}</option>)}</select>
         <label>Strategy</label><select style={inp} value={pair} onChange={e => setPair(e.target.value)}>
-            <option value='5,4'>Over 5 / Under 4</option><option value='4,5'>Over 4 / Under 5</option>
-            <option value='6,3'>Over 6 / Under 3</option><option value='3,6'>Over 3 / Under 6</option>
-            <option value='7,2'>Over 7 / Under 2</option><option value='2,7'>Over 2 / Under 7</option></select>
+            <option value='5,4'>Over 5 / Under 4</option><option value='4,5'>Over 4 / Under 5</option><option value='6,3'>Over 6 / Under 3</option>
+            <option value='3,6'>Over 3 / Under 6</option><option value='7,2'>Over 7 / Under 2</option><option value='2,7'>Over 2 / Under 7</option></select>
         <label>Stake per leg (USD)</label><input style={inp} type='number' step='0.01' value={stake} onChange={e => setStake(e.target.value)} />
         <label>Duration (ticks)</label><input style={inp} type='number' value={ticks} onChange={e => setTicks(e.target.value)} />
-        <p>Total stake: ${(Number(stake || 0) * 2).toFixed(2)}</p>
-        {status && <p>{status}</p>}
+        <p>Total stake: ${(Number(stake || 0) * 2).toFixed(2)}</p>{status && <p>{status}</p>}
         <button style={btn} onClick={run}>EXECUTE HEDGE</button></div>);
 };
 
@@ -247,9 +253,7 @@ const AppWrapper = observer(() => {
     const { is_dialog_open, is_drawer_open, dialog_options, onCancelButtonClick, onCloseDialog, onOkButtonClick, stopBot } = run_panel;
     const { is_open } = quick_strategy;
     const { cancel_button_text, ok_button_text, title, message, dismissable, is_closed_on_cancel } = dialog_options as { [key: string]: string };
-    const { clear } = summary_card;
-    const { DASHBOARD } = DBOT_TABS;
-    const BOT_BUILDER_TAB = 2;
+    const { clear } = summary_card; const { DASHBOARD } = DBOT_TABS; const BOT_BUILDER_TAB = 2;
     const init_render = React.useRef(true);
     const hash = ['dashboard','free_bots','bot_builder','quick_bot','analysis_tool','bulk_trading','hedging_tool','trading_hub','manual_trader','signals','chart','copy_trading','tutorials'];
     const { isDesktop } = useDevice(); const location = useLocation(); const navigate = useNavigate();
@@ -269,13 +273,11 @@ const AppWrapper = observer(() => {
     const active_hash_tab = tab_value ? hash.indexOf(String(tab_value)) : active_tab;
     React.useEffect(() => { setModalStateChangeCallback(s => setTradeTypeModalState(s)); }, [is_loading]);
     React.useEffect(() => { resetUrlParamProcessing(); }, [location.search]);
-    React.useEffect(() => {
-        const a = document.getElementById('id-dbot-dashboard'); const b = document.getElementById('id-tutorials');
+    React.useEffect(() => { const a = document.getElementById('id-dbot-dashboard'); const b = document.getElementById('id-tutorials');
         if (!a || !b) return;
         const o1 = new window.IntersectionObserver(([e]) => setLeftTabShadow(!e.isIntersecting), { threshold: 0.5 });
         const o2 = new window.IntersectionObserver(([e]) => setRightTabShadow(!e.isIntersecting), { threshold: 0.5 });
-        o1.observe(a); o2.observe(b); return () => { o1.disconnect(); o2.disconnect(); };
-    }, [isWelcomeVisible]);
+        o1.observe(a); o2.observe(b); return () => { o1.disconnect(); o2.disconnect(); }; }, [isWelcomeVisible]);
     React.useEffect(() => { if (connectionStatus !== CONNECTION_STATUS.OPENED && document.getElementById('db-animation__stop-button')) { clear(); stopBot(); api_base.setIsRunning(false); setWebSocketState(false); } }, [clear, connectionStatus, setWebSocketState, stopBot]);
     React.useEffect(() => { let poll: ReturnType<typeof setTimeout> | null = null;
         if (active_tab === BOT_BUILDER_TAB) requestAnimationFrame(() => { disableUrlParameterApplication(); setupTradeTypeChangeListener();
