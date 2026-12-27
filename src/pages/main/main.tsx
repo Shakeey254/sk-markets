@@ -289,73 +289,196 @@ const BulkTrader = () => {
 };
 
 const DigitAnalysis = () => {
-    const [symbol, setSymbol] = useState('R_100'); const [count, setCount] = useState('1000');
-    const [digits, setDigits] = useState<number[]>([]); const [status, setStatus] = useState('');
-    const [auto, setAuto] = useState(true); const [mode, setMode] = useState('evenodd');
-    const loadDigits = useCallback(async () => { try { setDigits(await getDigits(symbol, Number(count))); setStatus(`🔴 LIVE ${new Date().toLocaleTimeString()}`); }
-        catch (e: any) { setStatus(`❌ ${e?.message || 'Failed'}`); } }, [symbol, count]);
-    useEffect(() => { loadDigits(); }, [loadDigits]);
+    const dcircleMarkets = [
+        ['1HZ100V','Volatility 100 (1s) Index'],['1HZ10V','Volatility 10 (1s) Index'],
+        ['1HZ15V','Volatility 15 (1s) Index'],['1HZ25V','Volatility 25 (1s) Index'],
+        ['1HZ30V','Volatility 30 (1s) Index'],['1HZ50V','Volatility 50 (1s) Index'],
+        ['1HZ75V','Volatility 75 (1s) Index'],['1HZ90V','Volatility 90 (1s) Index'],
+    ];
+    const [view, setView] = useState<'dcircles'|'normal'>('normal');
+    const [symbol, setSymbol] = useState('R_10');
+    const [tradeType, setTradeType] = useState('evenodd');
+    const [count, setCount] = useState('120');
+    const [status, setStatus] = useState('🟡 Connecting...');
+    const [data, setData] = useState<Record<string, { price: number; prices: number[]; digits: number[] }>>({});
+
     useEffect(() => {
-        if (!auto) return;
-        const ws = new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=1089');
-        ws.onopen = () => ws.send(JSON.stringify({ ticks: symbol, subscribe: 1 }));
-        ws.onmessage = e => {
-            const d = JSON.parse(e.data);
-            if (d.msg_type !== 'tick' || !d.tick) return;
-            const digit = Number(Number(d.tick.quote).toFixed(d.tick.pip_size ?? 2).slice(-1));
-            setDigits(prev => [...prev, digit].slice(-Number(count)));
-            setStatus(`🔴 LIVE ${new Date().toLocaleTimeString()} | ${d.tick.quote}`);
+        const symbols = view === 'dcircles' ? dcircleMarkets.map(m => m[0]) : [symbol];
+        let ws: WebSocket; let closed = false; let retry: ReturnType<typeof setTimeout>;
+        const connect = () => {
+            ws = new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=1089');
+            ws.onopen = () => {
+                setStatus('🔴 LIVE');
+                symbols.forEach(s => ws.send(JSON.stringify({
+                    ticks_history: s, count: Number(count) || 120, end: 'latest', style: 'ticks', subscribe: 1,
+                })));
+            };
+            ws.onmessage = e => {
+                const d = JSON.parse(e.data);
+                if (d.error) return setStatus(`❌ ${d.error.message}`);
+                if (d.msg_type === 'history' && d.history?.prices) {
+                    const s = d.echo_req.ticks_history; const pip = d.pip_size ?? 2;
+                    const prices = d.history.prices as number[];
+                    setData(prev => ({ ...prev, [s]: { price: prices[prices.length-1], prices,
+                        digits: prices.map(p => Number(p.toFixed(pip).slice(-1))) } }));
+                }
+                if (d.msg_type === 'tick' && d.tick) {
+                    const { symbol: s, quote, pip_size } = d.tick;
+                    const digit = Number(Number(quote).toFixed(pip_size ?? 2).slice(-1));
+                    setData(prev => { const old = prev[s] || { price: quote, prices: [], digits: [] };
+                        return { ...prev, [s]: { price: quote,
+                            prices: [...old.prices, quote].slice(-(Number(count)||120)),
+                            digits: [...old.digits, digit].slice(-(Number(count)||120)) } }; });
+                    setStatus(`🔴 LIVE ${new Date().toLocaleTimeString()}`);
+                }
+            };
+            ws.onclose = () => { if (!closed) retry = setTimeout(connect, 2000); };
+            ws.onerror = () => ws.close();
         };
-        ws.onerror = () => setStatus('❌ Live stream error');
-        return () => ws.close();
-    }, [auto, symbol, count]);
-    const pct = (fn: (d: number) => boolean) => digits.length ? (digits.filter(fn).length / digits.length) * 100 : 0;
-    const digitPct = [0,1,2,3,4,5,6,7,8,9].map(d => pct(x => x === d));
-    const hot = digitPct.indexOf(Math.max(...digitPct)); const cold = digitPct.indexOf(Math.min(...digitPct));
-    const last = digits[digits.length - 1];
-    let streak = 0;
-    for (let i = digits.length - 1; i >= 0; i--) { if ((digits[i] % 2 === 0) === (last % 2 === 0)) streak++; else break; }
-    const color = (d: number) => mode === 'evenodd' ? (d % 2 === 0 ? '#2563eb' : '#f59e0b')
-        : mode === 'overunder' ? (d > 4 ? '#00c853' : '#ff5252')
-        : d === cold ? '#00c853' : d === hot ? '#ff1744' : '#334155';
-    const signal = mode === 'evenodd'
-        ? pct(d => d%2===0) >= pct(d => d%2===1) ? `Even ${pct(d => d%2===0).toFixed(1)}%` : `Odd ${pct(d => d%2===1).toFixed(1)}%`
-        : mode === 'overunder'
-        ? pct(d => d>2) >= pct(d => d<7) ? `Over 2 ${pct(d => d>2).toFixed(1)}%` : `Under 7 ${pct(d => d<7).toFixed(1)}%`
-        : `Differs ${cold} ${(100-digitPct[cold]).toFixed(1)}% | Matches ${hot} ${digitPct[hot].toFixed(1)}%`;
-    return (<div style={{ ...box, margin: '16px auto' }}><h2>📊 Analysis Tool</h2>
-        <p>{status} | Ticks: {digits.length} | Last digit: <b>{last ?? '-'}</b></p>
-        <MarketSelect value={symbol} set={setSymbol} />
-        <label>Last ticks</label><select style={inp} value={count} onChange={e => setCount(e.target.value)}><option>100</option><option>500</option><option>1000</option><option>2000</option></select>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-            {[['evenodd','Even/Odd'],['overunder','Over/Under'],['matchdiffer','Match/Differ']].map(([v,l]) => (
-                <button key={v} onClick={() => setMode(v)} style={{ flex: 1, padding: 12, borderRadius: 999, border: 0, cursor: 'pointer', fontWeight: 900, background: mode === v ? '#00c853' : '#1e293b', color: mode === v ? '#04150a' : '#fff' }}>{l}</button>))}
+        connect();
+        return () => { closed = true; clearTimeout(retry); ws?.close(); };
+    }, [view, symbol, count]);
+
+    const inp2: React.CSSProperties = { width: '100%', padding: 10, borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', boxSizing: 'border-box' };
+    const stats = (digits: number[], prices: number[]) => {
+        const pct = (fn: (d: number) => boolean) => digits.length ? digits.filter(fn).length / digits.length * 100 : 0;
+        const digitPct = [0,1,2,3,4,5,6,7,8,9].map(d => pct(x => x === d));
+        const rises = prices.filter((p,i) => i > 0 && p > prices[i-1]).length;
+        const falls = prices.filter((p,i) => i > 0 && p < prices[i-1]).length;
+        return { pct, digitPct, hot: digitPct.indexOf(Math.max(...digitPct)), cold: digitPct.indexOf(Math.min(...digitPct)),
+            last: digits[digits.length-1], risePct: rises+falls ? rises/(rises+falls)*100 : 50 };
+    };
+    const Bar = ({ left, right, lv }: any) => (
+        <div style={{ display: 'flex', height: 22, borderRadius: 999, overflow: 'hidden', marginTop: 6, fontSize: 11, fontWeight: 800, color: '#fff' }}>
+            <div style={{ width: `${lv}%`, background: '#10b981', padding: '3px 8px', whiteSpace: 'nowrap', transition: 'width .3s' }}>{left} {lv.toFixed(1)}%</div>
+            <div style={{ flex: 1, background: '#ef4444', padding: '3px 8px', textAlign: 'right', whiteSpace: 'nowrap' }}>{right} {(100-lv).toFixed(1)}%</div>
         </div>
-        <div style={{ padding: 14, borderRadius: 12, background: '#052e16', border: '1px solid #00c853', textAlign: 'center', marginBottom: 16 }}>
-            <small>SIGNAL</small><h3 style={{ margin: '4px 0' }}>{signal}</h3>
-            <span>🔥 Hot {hot} {digitPct[hot]?.toFixed(1)}% | ❄️ Cold {cold} {digitPct[cold]?.toFixed(1)}% | Streak {streak} {last % 2 === 0 ? 'Even' : 'Odd'}</span>
+    );
+    const Circles = ({ digits, prices, cols }: any) => {
+        const { digitPct, hot, cold, last } = stats(digits, prices);
+        return (
+            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: '10px 6px', textAlign: 'center' }}>
+                {digitPct.map((p,d) => (
+                    <div key={d}>
+                        <div style={{ width: 52, height: 52, maxWidth: '100%', margin: '0 auto', borderRadius: '50%',
+                            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box',
+                            background: cols === 5 && (d===hot || d===cold) ? (d===hot ? '#10b981' : '#ef4444') : '#fff',
+                            color: cols === 5 && (d===hot || d===cold) ? '#fff' : '#0f172a',
+                            border: `2px solid ${d===hot ? '#10b981' : d===cold ? '#ef4444' : p>=10.5 ? '#2563eb' : p<=9 ? '#f59e0b' : '#cbd5e1'}`,
+                            boxShadow: last===d ? '0 0 0 3px #bfdbfe' : 'none' }}>
+                            <b>{d}</b><span style={{ fontSize: 10 }}>{p.toFixed(cols===5?1:2)}%</span>
+                        </div>
+                        <div style={{ height: 12, color: '#dc2626', fontSize: 11, lineHeight: '12px' }}>{last===d ? '▲' : ''}</div>
+                    </div>
+                ))}
+            </div>
+        );
+    };
+
+    const single = data[symbol] || { price: 0, prices: [], digits: [] };
+    const sStats = stats(single.digits, single.prices);
+    const bars: [string, number, string][] =
+        tradeType === 'evenodd' ? [['Even', sStats.pct(d => d%2===0), '#10b981'], ['Odd', sStats.pct(d => d%2===1), '#ef4444']]
+        : tradeType === 'risefall' ? [['Rise', sStats.risePct, '#10b981'], ['Fall', 100-sStats.risePct, '#ef4444']]
+        : tradeType === 'overunder' ? [['Over 4', sStats.pct(d => d>4), '#10b981'], ['Under 5', sStats.pct(d => d<5), '#ef4444']]
+        : [[`Matches ${sStats.hot}`, sStats.digitPct[sStats.hot], '#10b981'], [`Differs ${sStats.cold}`, 100-sStats.digitPct[sStats.cold], '#ef4444']];
+    const seq = single.digits.slice(-20).map(d =>
+        tradeType === 'evenodd' ? (d%2===0 ? 'E' : 'O')
+        : tradeType === 'overunder' ? (d>4 ? 'O' : 'U')
+        : tradeType === 'matchdiffer' ? (d===sStats.hot ? 'M' : 'D') : String(d));
+
+    return (
+        <div style={{ width: 'min(1500px, calc(100vw - 24px))', margin: '12px auto', color: '#0f172a', boxSizing: 'border-box' }}>
+            <div style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
+                {(['dcircles','normal'] as const).map(v => (
+                    <button key={v} onClick={() => setView(v)}
+                        style={{ flex: 1, textAlign: 'center', padding: 10, border: '1px solid #e2e8f0', cursor: 'pointer', fontWeight: 700,
+                            background: view===v ? '#0a1f44' : '#fff', color: view===v ? '#fff' : '#0f172a' }}>
+                        {v==='dcircles' ? 'Dcircles' : 'Normal tool'}
+                    </button>
+                ))}
+            </div>
+
+            {view === 'dcircles' ? (<>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fff', borderRadius: 10, padding: '10px 14px', marginBottom: 10 }}>
+                    <b>Dcircles (Last {count} Ticks) &nbsp; {status}</b>
+                    <label>Ticks: <input type='number' value={count} onChange={e => setCount(e.target.value)}
+                        style={{ width: 70, padding: 6, borderRadius: 8, border: '1px solid #cbd5e1' }} /></label>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 10 }}>
+                    {dcircleMarkets.map(([s, name]) => {
+                        const m = data[s] || { price: 0, prices: [], digits: [] };
+                        const st = stats(m.digits, m.prices);
+                        return (
+                            <div key={s} style={{ background: '#fff', borderRadius: 12, padding: 14, border: '1px solid #e2e8f0' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                    <div><b>{name}</b><div style={{ color: '#059669', fontWeight: 800 }}>{m.price || '...'}</div></div>
+                                    <span style={{ background: '#eff6ff', color: '#2563eb', borderRadius: 999, padding: '3px 10px', height: 'fit-content', fontSize: 12, fontWeight: 800 }}>Last {count}</span>
+                                </div>
+                                <div style={{ margin: '16px 0 8px' }}><Circles digits={m.digits} prices={m.prices} cols={5} /></div>
+                                <div style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
+                                    {m.digits.slice(-10).map((d,i,arr) => (
+                                        <span key={i} style={{ flex: 1, textAlign: 'center', padding: '3px 0', borderRadius: 6, fontWeight: 800, fontSize: 12,
+                                            background: d%2===0 ? '#dcfce7' : '#fee2e2', color: d%2===0 ? '#166534' : '#991b1b',
+                                            border: i===arr.length-1 ? '2px solid #1d4ed8' : '1px solid #e2e8f0' }}>{d}</span>
+                                    ))}
+                                </div>
+                                <Bar left='Even:' right='Odd:' lv={st.pct(d => d%2===0)} />
+                                <Bar left='Rise:' right='Fall:' lv={st.risePct} />
+                                <Bar left='Over 4:' right='Under 5:' lv={st.pct(d => d>4)} />
+                            </div>
+                        );
+                    })}
+                </div>
+            </>) : (<>
+                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: 14 }}>
+                    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                        <div style={{ flex: 1, minWidth: 240 }}>
+                            <label style={{ fontSize: 12 }}>Synthetic Market</label>
+                            <select style={inp2} value={symbol} onChange={e => setSymbol(e.target.value)}>
+                                {MARKETS.map(m => <option key={m[0]} value={m[0]}>{m[1]}</option>)}
+                            </select>
+                        </div>
+                        <div style={{ flex: 1, minWidth: 240 }}>
+                            <label style={{ fontSize: 12 }}>Trade Type</label>
+                            <select style={inp2} value={tradeType} onChange={e => setTradeType(e.target.value)}>
+                                <option value='evenodd'>Even/Odd</option><option value='risefall'>Rise/Fall</option>
+                                <option value='overunder'>Over/Under</option><option value='matchdiffer'>Matches/Differs</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div style={{ maxWidth: 640, marginTop: 10 }}>
+                        <label style={{ fontSize: 12 }}>Number of Ticks to Analyze</label>
+                        <input style={inp2} type='number' value={count} onChange={e => setCount(e.target.value)} />
+                    </div>
+                    <div style={{ fontSize: 12, marginTop: 6 }}>{status}</div>
+                </div>
+                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 14px 16px', marginTop: 8 }}>
+                    <div style={{ textAlign: 'center', fontSize: 34, fontWeight: 900, color: '#2563eb' }}>{single.price || '...'}</div>
+                    <div style={{ marginTop: 8 }}><Circles digits={single.digits} prices={single.prices} cols={10} /></div>
+                    <div style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, marginTop: 6 }}>
+                        {seq.map((s,i) => (
+                            <span key={i} style={{ width: 30, height: 30, borderRadius: '50%', color: '#fff', fontWeight: 800, fontSize: 12,
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                background: (tradeType==='evenodd' && s==='O') || (tradeType==='overunder' && s==='U') || (tradeType==='matchdiffer' && s==='D') ? '#ef4444' : '#2563eb',
+                                border: i===seq.length-1 ? '2px solid #0a1f44' : '2px solid transparent' }}>{s}</span>
+                        ))}
+                    </div>
+                </div>
+                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: 16, marginTop: 8 }}>
+                    {bars.map(([label, value, bg]) => (
+                        <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+                            <span style={{ width: 90, fontSize: 13 }}>{label}</span>
+                            <div style={{ flex: 1, background: '#f1f5f9', borderRadius: 4 }}>
+                                <div style={{ width: `${value}%`, minWidth: 70, background: bg, color: '#0f172a', textAlign: 'center',
+                                    padding: '18px 0', fontSize: 12, fontWeight: 700, borderRadius: 4, transition: 'width .3s' }}>{value.toFixed(1)}%</div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </>)}
         </div>
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 180, marginBottom: 8 }}>
-            {digitPct.map((p,d) => (
-                <div key={d} style={{ flex: 1, textAlign: 'center' }}>
-                    <div style={{ fontSize: 16, height: 20, color: '#00e676' }}>{last === d ? '▼' : ''}</div>
-                    <div style={{ fontSize: 11 }}>{p.toFixed(1)}%</div>
-                    <div style={{ height: Math.max(8, p * 8), background: color(d), borderRadius: '8px 8px 0 0', border: last === d ? '3px solid #fff' : '3px solid transparent', boxSizing: 'border-box', transition: 'height .3s' }} />
-                    <b>{d}</b>
-                </div>))}
-        </div>
-        <p>Even {pct(d => d%2===0).toFixed(1)}% | Odd {pct(d => d%2===1).toFixed(1)}%</p>
-        <p>Over 1 {pct(d => d>1).toFixed(1)}% | Under 8 {pct(d => d<8).toFixed(1)}%</p>
-        <p>Over 2 {pct(d => d>2).toFixed(1)}% | Under 7 {pct(d => d<7).toFixed(1)}%</p>
-        <p>Over 3 {pct(d => d>3).toFixed(1)}% | Under 6 {pct(d => d<6).toFixed(1)}%</p>
-        <p>Over 5 {pct(d => d>5).toFixed(1)}% | Under 4 {pct(d => d<4).toFixed(1)}%</p>
-        <h3>Last 30 digits</h3>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
-            {digits.slice(-30).map((d,i,arr) => (
-                <span key={i} style={{ width: 30, height: 30, borderRadius: '50%', background: color(d), display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, border: i === arr.length - 1 ? '2px solid #fff' : '2px solid transparent' }}>{d}</span>))}
-        </div>
-        <label><input type='checkbox' checked={auto} onChange={e => setAuto(e.target.checked)} /> 🔴 Live</label>
-        <button style={{ ...btn, marginTop: 12 }} onClick={loadDigits}>🔄 REFRESH</button></div>);
+    );
 };
 
 async function scanMarkets() {
