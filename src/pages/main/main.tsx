@@ -135,6 +135,7 @@ const AppWrapper = observer(() => {
     const [left_tab_shadow, setLeftTabShadow] = useState(false); const [right_tab_shadow, setRightTabShadow] = useState(false);
     const [botGroups, setBotGroups] = useState<TBotGroup[]>([]); const [premiumBotGroups, setPremiumBotGroups] = useState<TBotGroup[]>([]);
     const [bot_type, setBotType] = useState<'free' | 'premium'>('free'); const [isWelcomeVisible, setIsWelcomeVisible] = useState(true);
+    const [showSocials, setShowSocials] = useState(false);
     type TCopyEntry = { id: number; token: string; label: string; active: boolean; status: { type: 'success' | 'error' | 'info'; message: string } | null };
     const [copyEntries, setCopyEntries] = useState<TCopyEntry[]>([{ id: 1, token: '', label: '', active: false, status: null }]);
     const nextIdRef = React.useRef(2); const [tradeTypeModalState, setTradeTypeModalState] = useState(getModalState());
@@ -210,9 +211,12 @@ const AppWrapper = observer(() => {
     const handleLoginGeneration = async () => { const url = await generateOAuthURL(); if (url) window.location.replace(url); };
     if (isWelcomeVisible) return <WelcomeScreen onContinue={() => setIsWelcomeVisible(false)} />;
     const shownGroups = bot_type === 'free' ? botGroups : premiumBotGroups;
-    return (<React.Fragment><div className='main'><div className={classNames('main__container', { 'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop })}><div>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '6px 10px', flexWrap: 'wrap' }}>
-            {SOCIAL_LINKS.map(s => <a key={s.label} href={s.href} target='_blank' rel='noreferrer' style={{ padding: '6px 12px', borderRadius: 999, background: '#111827', color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: 700 }}>{s.label}</a>)}
+    return (<React.Fragment><div className='main'><div className={classNames('main__container', { 'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop })}><div style={{ position: 'relative' }}>
+        <div style={{ position: 'absolute', right: 8, top: 6, zIndex: 20 }}>
+            <button onClick={() => setShowSocials(v => !v)} style={{ padding: '8px 16px', borderRadius: 999, border: 0, background: '#00c853', color: '#04150a', fontWeight: 900, cursor: 'pointer' }}>Socials {showSocials ? '▲' : '▼'}</button>
+            {showSocials && (<div style={{ position: 'absolute', right: 0, top: 42, display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 14, background: '#0f172a', boxShadow: '0 10px 30px #0008', minWidth: 150 }}>
+                {SOCIAL_LINKS.map((s, i) => (<a key={s.label} href={s.href} target='_blank' rel='noreferrer' style={{ padding: '10px 12px', borderRadius: 10, background: ['#25D366','#229ED9','#FF0000','#222'][i], color: '#fff', textDecoration: 'none', fontWeight: 800 }}>{['✆ WhatsApp','✈ Telegram','▶ YouTube','♪ TikTok'][i]}</a>))}
+            </div>)}
         </div>
         {!isDesktop && left_tab_shadow && <span className='tabs-shadow tabs-shadow--left' />}
         <Tabs active_index={active_tab} className='main__tabs' onTabItemClick={handleTabChange} top>
