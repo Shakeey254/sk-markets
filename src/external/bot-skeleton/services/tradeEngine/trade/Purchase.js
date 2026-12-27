@@ -74,14 +74,14 @@ export default Engine =>
             };
 
             if (is_win) {
-                hook.virtual_loss_count = 0;
-            } else {
-                hook.virtual_loss_count += 1;
-                if (hook.virtual_loss_count >= hook.target_losses) {
+                hook.virtual_win_count = (hook.virtual_win_count || 0) + 1;
+                if (hook.virtual_win_count >= hook.target_wins) {
                     hook.mode = 'real';
-                    hook.virtual_loss_count = 0;
-                    hook.real_win_count = 0;
+                    hook.virtual_win_count = 0;
+                    hook.real_loss_count = 0;
                 }
+            } else {
+                hook.virtual_win_count = 0;
             }
             window.__virtual_hook = hook;
 
@@ -100,18 +100,13 @@ export default Engine =>
             if (this.store.getState().scope !== BEFORE_PURCHASE) {
                 return Promise.resolve();
             }
-
             if (this.virtual_hook_enabled && this.virtual_hook?.mode === 'virtual') {
                 return this.virtualPurchase(contract_type);
             }
 
             const onSuccess = response => {
                 const { buy } = response;
-                contractStatus({
-                    id: 'contract.purchase_received',
-                    data: buy.transaction_id,
-                    buy,
-                });
+                contractStatus({ id: 'contract.purchase_received', data: buy.transaction_id, buy });
                 this.contractId = buy.contract_id;
                 this.store.dispatch(purchaseSuccessful());
                 if (this.is_proposal_subscription_required) {
@@ -132,10 +127,7 @@ export default Engine =>
                 const { id, askPrice } = this.selectProposal(contract_type);
                 const action = () => api_base.api.send({ buy: id, price: askPrice });
                 this.isSold = false;
-                contractStatus({
-                    id: 'contract.purchase_sent',
-                    data: askPrice,
-                });
+                contractStatus({ id: 'contract.purchase_sent', data: askPrice });
                 if (!this.options.timeMachineEnabled) {
                     return doUntilDone(action).then(onSuccess);
                 }
@@ -159,13 +151,11 @@ export default Engine =>
                     delayIndex++
                 ).then(onSuccess);
             }
+
             const trade_option = tradeOptionToBuy(contract_type, this.tradeOptions);
             const action = () => api_base.api.send(trade_option);
             this.isSold = false;
-            contractStatus({
-                id: 'contract.purchase_sent',
-                data: this.tradeOptions.amount,
-            });
+            contractStatus({ id: 'contract.purchase_sent', data: this.tradeOptions.amount });
             if (!this.options.timeMachineEnabled) {
                 return doUntilDone(action).then(onSuccess);
             }
