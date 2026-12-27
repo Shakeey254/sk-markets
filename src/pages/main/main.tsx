@@ -30,7 +30,6 @@ import './bulk-trading.scss';
 import './copy-trading.css';
 import './free-bots.scss';
 import './main.scss';
-
 const SOCIAL_LINKS = [
     { label: 'WhatsApp', href: 'https://wa.me/254740460062' },
     { label: 'Telegram', href: 'https://t.me/shakeeyfx_EAs' },
@@ -38,7 +37,6 @@ const SOCIAL_LINKS = [
     { label: 'TikTok', href: 'https://www.tiktok.com/@shakeeykimanzi' },
 ];
 const BOT_ASSET_PATH = '/bots/';
-const BULK_TRADING_BOT_FILE = 'BULK_TRADING_APOLLO_DIGITS.xml';
 type TBot = { title: string; image: string; filePath: string; xmlContent: string };
 type TBotGroup = { label: string; bots: TBot[] };
 const FREE_BOT_GROUPS: { label: string; files: string[] }[] = [
@@ -46,10 +44,17 @@ const FREE_BOT_GROUPS: { label: string; files: string[] }[] = [
     { label: 'Differs', files: ['diff_v3.xml','DIFF_SMART_BOT__1_.xml','DIFFERS_GPT.xml','DIFFERS_2_TICKS_10S_DELAY.xml','DIFFERS_DIGIT_SWITCH_PRO__SMALLL_SCALE_TRADER_.xml','exitspot__DIFFER_MASTER.xml'] },
     { label: 'General', files: ['GREEN_AND_RED_BAR.xml','maxxiey.xml','maxxiey__NEW_GPT_CONDITIONS_.xml','MAXXIEY_EVEN_ODD_SWITCH_BOT.xml','Nick_Wealth_Gen.xml','ant.xml','percentage_Even_Odd_Bot.xml','EMA_SMA__Sniper_Trend__v5__1_.xml'] },
 ];
-const PREMIUM_BOT_GROUPS: { label: string; files: string[] }[] = [];
+const PREMIUM_BOT_GROUPS: { label: string; files: string[] }[] = [
+    { label: 'Premium Over / Under', files: ['UNDER_9_5_OVER_3.xml','OVER_UNDER_WITH_ENTRYPOINT_.xml','MAXXIEY_UNDER_PRO_BOT.xml'] },
+    { label: 'Premium Differs', files: ['DIFF_SMART_BOT__1_.xml','DIFFERS_GPT.xml','exitspot__DIFFER_MASTER.xml'] },
+    { label: 'Premium General', files: ['maxxiey__NEW_GPT_CONDITIONS_.xml','MAXXIEY_EVEN_ODD_SWITCH_BOT.xml','EMA_SMA__Sniper_Trend__v5__1_.xml'] },
+];
 const MARKETS = [
     ['R_10','Volatility 10'],['R_25','Volatility 25'],['R_50','Volatility 50'],['R_75','Volatility 75'],['R_100','Volatility 100'],
     ['1HZ10V','Volatility 10 (1s)'],['1HZ25V','Volatility 25 (1s)'],['1HZ50V','Volatility 50 (1s)'],['1HZ75V','Volatility 75 (1s)'],['1HZ100V','Volatility 100 (1s)'],
+    ['JD10','Jump 10'],['JD25','Jump 25'],['JD50','Jump 50'],['JD75','Jump 75'],['JD100','Jump 100'],
+    ['CRASH500','Crash 500'],['CRASH1000','Crash 1000'],['BOOM500','Boom 500'],['BOOM1000','Boom 1000'],
+    ['stpRNG','Step Index'],
 ];
 const Icon = ({ d }: { d: string }) => (<svg width='18' height='18' viewBox='0 0 24 24' fill='none'><path d={d} stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' /></svg>);
 const DashboardIcon = () => <Icon d='M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z' />;
@@ -67,11 +72,13 @@ const SignalsIcon = () => <Icon d='M4 7h16M4 12h16M4 17h16' />;
 const TradingHubIcon = () => <Icon d='M12 12h.01M5 7h.01M19 7h.01M5 17h.01M19 17h.01' />;
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
-const AnalysisTool = lazy(() => import('../analysis-tool/analysis-tool'));
-const box: React.CSSProperties = { maxWidth: 760, margin: '24px 440px 24px 24px', padding: 20, borderRadius: 16, background: '#0f172a', color: '#fff', maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' };
-const inp: React.CSSProperties = { width: '100%', padding: 12, margin: '6px 0 14px', borderRadius: 10, border: '1px solid #334155', background: '#020617', color: '#fff' };
+const box: React.CSSProperties = { width: 'min(760px, calc(100vw - 32px))', margin: '16px', padding: 20, borderRadius: 16, background: '#0f172a', color: '#fff', maxHeight: 'calc(100vh - 180px)', overflowY: 'auto', boxSizing: 'border-box' };
+const inp: React.CSSProperties = { width: '100%', padding: 12, margin: '6px 0 14px', borderRadius: 10, border: '1px solid #334155', background: '#020617', color: '#fff', boxSizing: 'border-box' };
 const btn: React.CSSProperties = { width: '100%', padding: 14, border: 0, borderRadius: 12, background: '#00c853', color: '#04150a', fontWeight: 900, cursor: 'pointer', position: 'sticky', bottom: 0, zIndex: 999 };
-
+function logJournal(text: string) {
+    try { const old = JSON.parse(localStorage.getItem('sk_journal') || '[]');
+        localStorage.setItem('sk_journal', JSON.stringify([`${new Date().toLocaleTimeString()} ${text}`, ...old].slice(0, 100))); } catch {}
+}
 async function buyContract(symbol: string, contract_type: string, stake: number, ticks: number, barrier?: string) {
     const req: any = { proposal: 1, amount: stake, basis: 'stake', contract_type, currency: 'USD', duration: ticks, duration_unit: 't', symbol };
     if (barrier !== undefined) req.barrier = barrier;
@@ -80,12 +87,16 @@ async function buyContract(symbol: string, contract_type: string, stake: number,
     if (!p?.proposal?.id) throw new Error('No proposal. Login / reconnect first.');
     const b = await api_base.api?.send({ buy: p.proposal.id, price: p.proposal.ask_price });
     if (b?.error) throw new Error(b.error.message);
+    logJournal(`${symbol} ${contract_type}${barrier ? ' ' + barrier : ''} $${stake} #${b.buy.contract_id}`);
     return b.buy;
 }
-
 type TRule = { enabled: boolean; check: string; count: string; value: string; contract: string; barrier: string };
 const emptyRule = (contract = 'DIGITOVER', barrier = '5'): TRule => ({ enabled: false, check: 'allGreater', count: '3', value: '5', contract, barrier });
-
+const contractOptions = (<>
+    <option value='DIGITOVER'>Over</option><option value='DIGITUNDER'>Under</option><option value='DIGITEVEN'>Even</option>
+    <option value='DIGITODD'>Odd</option><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option>
+    <option value='CALL'>Rise</option><option value='PUT'>Fall</option>
+</>);
 const QuickBot = () => {
     const [symbol, setSymbol] = useState('R_100'); const [type, setType] = useState('DIGITOVER'); const [barrier, setBarrier] = useState('5');
     const [stake, setStake] = useState('0.35'); const [tp, setTp] = useState('5'); const [sl, setSl] = useState('10');
@@ -182,8 +193,7 @@ const QuickBot = () => {
                     <option value='sumGreater'>Sum greater than</option><option value='sumLess'>Sum less than</option><option value='contains'>Contains digit</option><option value='notContains'>Does not contain digit</option>
                     <option value='lastEquals'>Last digit equals</option><option value='lastGreater'>Last digit greater than</option><option value='lastLess'>Last digit less than</option></select>
                 {!['allEven','allOdd'].includes(rule.check) && <><label>Value</label><input style={inp} type='number' value={rule.value} onChange={e => setRule({ ...rule, value: e.target.value })} /></>}
-                <label>THEN Buy</label><select style={inp} value={rule.contract} onChange={e => setRule({ ...rule, contract: e.target.value })}>
-                    <option value='DIGITOVER'>Over</option><option value='DIGITUNDER'>Under</option><option value='DIGITEVEN'>Even</option><option value='DIGITODD'>Odd</option><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select>
+                <label>THEN Buy</label><select style={inp} value={rule.contract} onChange={e => setRule({ ...rule, contract: e.target.value })}>{contractOptions}</select>
                 {needBarrier(rule.contract) && <><label>Prediction</label><select style={inp} value={rule.barrier} onChange={e => setRule({ ...rule, barrier: e.target.value })}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></>}</>}
         </div>);
     const saveConfig = () => { const data = { symbol, type, barrier, stake, tp, sl, martingale, maxStake, maxRuns, ticks, initRule1, initRule2, recRule1, recRule2 };
@@ -198,8 +208,7 @@ const QuickBot = () => {
             <label style={{ ...btn, position: 'static', textAlign: 'center' }}>📂 Load<input type='file' accept='.json' hidden onChange={loadConfig} /></label></div>
         <h3>Trade Parameters</h3>
         <label>Market</label><select style={inp} value={symbol} onChange={e => setSymbol(e.target.value)}>{MARKETS.map(m => <option key={m[0]} value={m[0]}>{m[1]}</option>)}</select>
-        <label>Contract Type</label><select style={inp} value={type} onChange={e => setType(e.target.value)}>
-            <option value='DIGITOVER'>Over</option><option value='DIGITUNDER'>Under</option><option value='DIGITEVEN'>Even</option><option value='DIGITODD'>Odd</option><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select>
+        <label>Contract Type</label><select style={inp} value={type} onChange={e => setType(e.target.value)}>{contractOptions}</select>
         {needBarrier(type) && <><label>Prediction</label><select style={inp} value={barrier} onChange={e => setBarrier(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></>}
         <h3>Bot Parameters</h3>
         <label>Stake (USD)</label><input style={inp} type='number' step='0.01' value={stake} onChange={e => setStake(e.target.value)} />
@@ -216,7 +225,7 @@ const QuickBot = () => {
         <RuleEditor title='IF Recovery Rule 1' rule={recRule1} setRule={setRecRule1} /><RuleEditor title='ELSE IF Recovery Rule 2' rule={recRule2} setRule={setRecRule2} />
         <Analysis title='Recovery Analysis (used if rules OFF)' mode={recMode} setMode={setRecMode} pattern={recPattern} setPattern={setRecPattern} digit={recDigit} setDigit={setRecDigit} op={recOp} setOp={setRecOp} pct={recPct} setPct={setRecPct} count={recTicks} setCount={setRecTicks} />
         <label>Recovery Contract</label><select style={inp} value={recType} onChange={e => setRecType(e.target.value)}>
-            <option value='same'>Same as Initial</option><option value='DIGITOVER'>Over</option><option value='DIGITUNDER'>Under</option><option value='DIGITEVEN'>Even</option><option value='DIGITODD'>Odd</option><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select>
+            <option value='same'>Same as Initial</option>{contractOptions}</select>
         {recType !== 'same' && needBarrier(recType) && <><label>Recovery Prediction</label><select style={inp} value={recBarrier} onChange={e => setRecBarrier(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></>}
         {!!digits.length && <p>Last digits: {digits.join(' ')}</p>}
         <p>Runs: {runs} | Session Profit: <b style={{ color: profit >= 0 ? '#00e676' : '#ff5252' }}>${profit.toFixed(2)}</b></p><p>{status}</p>
@@ -224,7 +233,223 @@ const QuickBot = () => {
             : <button style={{ ...btn, background: '#ff1744', color: '#fff' }} onClick={() => { stopRef.current = true; setStatus('Stopping...'); }}>■ STOP BOT</button>}
     </div>);
 };
-
+const SpeedBot = () => {
+    const [symbol, setSymbol] = useState('R_100'); const [type, setType] = useState('DIGITOVER'); const [barrier, setBarrier] = useState('5');
+    const [stake, setStake] = useState('0.35'); const [tp, setTp] = useState('5'); const [sl, setSl] = useState('10');
+    const [martingale, setMartingale] = useState('1'); const [ticks, setTicks] = useState('5'); const [delay, setDelay] = useState('0');
+    const [maxRuns, setMaxRuns] = useState('0'); const [running, setRunning] = useState(false);
+    const [status, setStatus] = useState('Stopped'); const [profit, setProfit] = useState(0); const [runs, setRuns] = useState(0); const [wins, setWins] = useState(0);
+    const stopRef = React.useRef(false);
+    const needBarrier = (t: string) => ['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'].includes(t);
+    const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const run = async () => {
+        stopRef.current = false; setRunning(true); setProfit(0); setRuns(0); setWins(0);
+        let total = 0, currentStake = Number(stake), count = 0, winCount = 0;
+        try { while (!stopRef.current) {
+            if (total >= Number(tp)) { setStatus(`🎯 TP hit $${total.toFixed(2)}`); break; }
+            if (total <= -Math.abs(Number(sl))) { setStatus(`🛑 SL hit $${total.toFixed(2)}`); break; }
+            if (Number(maxRuns) > 0 && count >= Number(maxRuns)) { setStatus(`🏁 Max runs ${count}`); break; }
+            setStatus(`⚡ Buying ${type} $${currentStake.toFixed(2)}...`);
+            const b = await buyContract(symbol, type, Number(currentStake.toFixed(2)), Number(ticks), needBarrier(type) ? barrier : undefined);
+            count++; setRuns(count); let p = 0;
+            while (!stopRef.current) { const r = await api_base.api?.send({ proposal_open_contract: 1, contract_id: b.contract_id });
+                if (r?.proposal_open_contract?.is_sold) { p = Number(r.proposal_open_contract.profit || 0); break; } await sleep(300); }
+            total += p; setProfit(total);
+            if (p > 0) { winCount++; setWins(winCount); currentStake = Number(stake); setStatus(`✅ Win +$${p.toFixed(2)} | Total $${total.toFixed(2)}`); }
+            else { currentStake *= Number(martingale || 1); setStatus(`❌ Loss $${p.toFixed(2)} | Next $${currentStake.toFixed(2)}`); }
+            if (Number(delay) > 0) await sleep(Number(delay));
+        } } catch (e: any) { setStatus(`❌ ${e?.message || 'Failed. Login first.'}`); }
+        setRunning(false);
+    };
+    return (<div style={box}><h2>🚀 Speedbot</h2><p>Fast repeat buys, no analysis wait.</p>
+        <label>Market</label><select style={inp} value={symbol} onChange={e => setSymbol(e.target.value)}>{MARKETS.map(m => <option key={m[0]} value={m[0]}>{m[1]}</option>)}</select>
+        <label>Contract</label><select style={inp} value={type} onChange={e => setType(e.target.value)}>{contractOptions}</select>
+        {needBarrier(type) && <><label>Prediction</label><select style={inp} value={barrier} onChange={e => setBarrier(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></>}
+        <label>Stake</label><input style={inp} type='number' step='0.01' value={stake} onChange={e => setStake(e.target.value)} />
+        <label>Take Profit</label><input style={inp} type='number' step='0.01' value={tp} onChange={e => setTp(e.target.value)} />
+        <label>Stop Loss</label><input style={inp} type='number' step='0.01' value={sl} onChange={e => setSl(e.target.value)} />
+        <label>Martingale (1 = flat)</label><input style={inp} type='number' step='0.1' value={martingale} onChange={e => setMartingale(e.target.value)} />
+        <label>Duration ticks</label><input style={inp} type='number' value={ticks} onChange={e => setTicks(e.target.value)} />
+        <label>Delay between trades ms</label><input style={inp} type='number' value={delay} onChange={e => setDelay(e.target.value)} />
+        <label>Max Runs (0 unlimited)</label><input style={inp} type='number' value={maxRuns} onChange={e => setMaxRuns(e.target.value)} />
+        <p>Runs: {runs} | Wins: {wins} | Profit: <b style={{ color: profit >= 0 ? '#00e676' : '#ff5252' }}>${profit.toFixed(2)}</b></p><p>{status}</p>
+        {!running ? <button style={btn} onClick={run}>▶ RUN SPEEDBOT</button>
+            : <button style={{ ...btn, background: '#ff1744', color: '#fff' }} onClick={() => { stopRef.current = true; setStatus('Stopping...'); }}>■ STOP</button>}
+    </div>);
+};
+const BulkTrader = () => {
+    const [symbol, setSymbol] = useState('R_100'); const [type, setType] = useState('DIGITOVER'); const [barrier, setBarrier] = useState('5');
+    const [stake, setStake] = useState('0.35'); const [count, setCount] = useState('5'); const [ticks, setTicks] = useState('5');
+    const [status, setStatus] = useState(''); const [results, setResults] = useState<string[]>([]); const [profit, setProfit] = useState(0); const [busy, setBusy] = useState(false);
+    const needBarrier = (t: string) => ['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'].includes(t);
+    const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const run = async () => {
+        setBusy(true); setResults([]); setProfit(0); setStatus(`Buying ${count} contracts...`);
+        try {
+            const buys = await Promise.allSettled(Array.from({ length: Number(count) }, () =>
+                buyContract(symbol, type, Number(stake), Number(ticks), needBarrier(type) ? barrier : undefined)));
+            const ids = buys.filter((b): b is PromiseFulfilledResult<any> => b.status === 'fulfilled').map(b => b.value.contract_id);
+            const failed = buys.length - ids.length;
+            setStatus(`⏳ ${ids.length} bought${failed ? `, ${failed} failed` : ''}. Waiting results...`);
+            let total = 0; const lines: string[] = [];
+            for (const id of ids) { let p = 0;
+                while (true) { const r = await api_base.api?.send({ proposal_open_contract: 1, contract_id: id });
+                    if (r?.proposal_open_contract?.is_sold) { p = Number(r.proposal_open_contract.profit || 0); break; } await sleep(500); }
+                total += p; lines.push(`${p > 0 ? '✅' : '❌'} ${id}: $${p.toFixed(2)}`); setResults([...lines]); setProfit(total); }
+            setStatus(`🏁 Done. Total $${total.toFixed(2)}`);
+        } catch (e: any) { setStatus(`❌ ${e?.message || 'Failed. Login first.'}`); }
+        setBusy(false);
+    };
+    return (<div style={box}><h2>📦 Bulk Trader</h2><p>Buy many contracts at once, same settings.</p>
+        <label>Market</label><select style={inp} value={symbol} onChange={e => setSymbol(e.target.value)}>{MARKETS.map(m => <option key={m[0]} value={m[0]}>{m[1]}</option>)}</select>
+        <label>Contract</label><select style={inp} value={type} onChange={e => setType(e.target.value)}>{contractOptions}</select>
+        {needBarrier(type) && <><label>Prediction</label><select style={inp} value={barrier} onChange={e => setBarrier(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></>}
+        <label>Stake each</label><input style={inp} type='number' step='0.01' value={stake} onChange={e => setStake(e.target.value)} />
+        <label>Number of trades</label><input style={inp} type='number' value={count} onChange={e => setCount(e.target.value)} />
+        <label>Duration ticks</label><input style={inp} type='number' value={ticks} onChange={e => setTicks(e.target.value)} />
+        <p>Total stake: ${(Number(stake || 0) * Number(count || 0)).toFixed(2)}</p>
+        <p>Profit: <b style={{ color: profit >= 0 ? '#00e676' : '#ff5252' }}>${profit.toFixed(2)}</b></p>
+        {status && <p>{status}</p>}{results.map((r, i) => <p key={i}>{r}</p>)}
+        <button style={btn} disabled={busy} onClick={run}>{busy ? '⏳ RUNNING...' : '▶ EXECUTE BULK'}</button>
+    </div>);
+};
+const DigitAnalysis = () => {
+    const [symbol, setSymbol] = useState('R_100'); const [count, setCount] = useState('1000');
+    const [digits, setDigits] = useState<number[]>([]); const [status, setStatus] = useState(''); const [auto, setAuto] = useState(false);
+    const loadDigits = useCallback(async () => { try {
+        const a = await api_base.api?.send({ active_symbols: 'brief' });
+        const sym = a?.active_symbols?.find((s: any) => s.symbol === symbol);
+        const pip = sym?.pip ? Math.max(0, Math.round(-Math.log10(sym.pip))) : 2;
+        const h = await api_base.api?.send({ ticks_history: symbol, count: Number(count), end: 'latest', style: 'ticks' });
+        if (h?.error) throw new Error(h.error.message);
+        setDigits((h.history.prices as number[]).map(p => Number(p.toFixed(pip).slice(-1))));
+        setStatus(`Updated ${new Date().toLocaleTimeString()}`);
+    } catch (e: any) { setStatus(`❌ ${e?.message || 'Failed'}`); } }, [symbol, count]);
+    useEffect(() => { loadDigits(); }, [loadDigits]);
+    useEffect(() => { if (!auto) return; const t = setInterval(loadDigits, 3000); return () => clearInterval(t); }, [auto, loadDigits]);
+    const pct = (fn: (d: number) => boolean) => digits.length ? (digits.filter(fn).length / digits.length) * 100 : 0;
+    const digitPct = [0,1,2,3,4,5,6,7,8,9].map(d => pct(x => x === d));
+    const max = Math.max(...digitPct); const min = Math.min(...digitPct);
+    return (<div style={box}><h2>📊 Analysis Tool</h2>
+        <label>Market</label><select style={inp} value={symbol} onChange={e => setSymbol(e.target.value)}>{MARKETS.map(m => <option key={m[0]} value={m[0]}>{m[1]}</option>)}</select>
+        <label>Last ticks</label><select style={inp} value={count} onChange={e => setCount(e.target.value)}><option>100</option><option>500</option><option>1000</option><option>2000</option></select>
+        <label><input type='checkbox' checked={auto} onChange={e => setAuto(e.target.checked)} /> Auto refresh 3s</label><p>{status}</p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, margin: '16px 0' }}>
+            {digitPct.map((p, d) => (<div key={d} style={{ width: 64, height: 64, borderRadius: '50%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                border: `3px solid ${p === max ? '#00e676' : p === min ? '#ff5252' : '#334155'}`, background: digits[digits.length - 1] === d ? '#00c853' : '#020617', color: '#fff' }}>
+                <b style={{ fontSize: 20 }}>{d}</b><span style={{ fontSize: 11 }}>{p.toFixed(1)}%</span></div>))}
+        </div>
+        <p>Even: {pct(d => d % 2 === 0).toFixed(1)}% | Odd: {pct(d => d % 2 === 1).toFixed(1)}%</p>
+        <p>Over 5: {pct(d => d > 5).toFixed(1)}% | Under 4: {pct(d => d < 4).toFixed(1)}%</p>
+        <p>Over 2: {pct(d => d > 2).toFixed(1)}% | Under 7: {pct(d => d < 7).toFixed(1)}%</p>
+        <p>Last digits: {digits.slice(-20).join(' ')}</p>
+        <button style={btn} onClick={loadDigits}>🔄 REFRESH</button></div>);
+};
+async function scanMarkets() {
+    const a = await api_base.api?.send({ active_symbols: 'brief' });
+    const rows: { market: string; signal: string; pct: number }[] = [];
+    for (const [symbol, name] of MARKETS) {
+        const sym = a?.active_symbols?.find((s: any) => s.symbol === symbol);
+        const pip = sym?.pip ? Math.max(0, Math.round(-Math.log10(sym.pip))) : 2;
+        const h = await api_base.api?.send({ ticks_history: symbol, count: 500, end: 'latest', style: 'ticks' });
+        if (!h?.history?.prices) continue;
+        const ds = (h.history.prices as number[]).map(p => Number(p.toFixed(pip).slice(-1)));
+        const pct = (fn: (d: number) => boolean) => (ds.filter(fn).length / ds.length) * 100;
+        const digitPct = [0,1,2,3,4,5,6,7,8,9].map(d => pct(x => x === d));
+        const least = digitPct.indexOf(Math.min(...digitPct));
+        rows.push(
+            { market: name, signal: 'Over 2', pct: pct(d => d > 2) },
+            { market: name, signal: 'Under 7', pct: pct(d => d < 7) },
+            { market: name, signal: 'Even', pct: pct(d => d % 2 === 0) },
+            { market: name, signal: 'Odd', pct: pct(d => d % 2 === 1) },
+            { market: name, signal: `Differs ${least}`, pct: 100 - digitPct[least] },
+        );
+    }
+    return rows.sort((x, y) => y.pct - x.pct);
+}
+const ScannerTool = ({ title = '🤖 AI Scanner' }: { title?: string }) => {
+    const [rows, setRows] = useState<{ market: string; signal: string; pct: number }[]>([]);
+    const [status, setStatus] = useState('Tap scan'); const [busy, setBusy] = useState(false);
+    const scan = useCallback(async () => { setBusy(true); setStatus('Scanning all markets...');
+        try { setRows(await scanMarkets()); setStatus(`Updated ${new Date().toLocaleTimeString()}`); }
+        catch (e: any) { setStatus(`❌ ${e?.message || 'Failed'}`); } setBusy(false); }, []);
+    useEffect(() => { scan(); }, [scan]);
+    return (<div style={box}><h2>{title}</h2><p>{status}</p>
+        {rows.slice(0, 20).map((r, i) => (
+            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 12px', marginBottom: 8, borderRadius: 10, background: i < 3 ? '#052e16' : '#020617', border: '1px solid #334155' }}>
+                <span>{i + 1}. {r.market}</span><b>{r.signal}</b><span style={{ color: '#00e676' }}>{r.pct.toFixed(1)}%</span>
+            </div>))}
+        <button style={btn} disabled={busy} onClick={scan}>{busy ? '⏳ SCANNING...' : '🔄 SCAN AGAIN'}</button></div>);
+};
+const AutoTrader = () => {
+    const [stake, setStake] = useState('0.35'); const [tp, setTp] = useState('5'); const [sl, setSl] = useState('10');
+    const [martingale, setMartingale] = useState('1'); const [ticks, setTicks] = useState('5'); const [minPct, setMinPct] = useState('70');
+    const [running, setRunning] = useState(false); const [status, setStatus] = useState('Stopped');
+    const [profit, setProfit] = useState(0); const [runs, setRuns] = useState(0);
+    const stopRef = React.useRef(false);
+    const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const signalToTrade = (signal: string) => {
+        if (signal === 'Over 2') return { type: 'DIGITOVER', barrier: '2' as string | undefined };
+        if (signal === 'Under 7') return { type: 'DIGITUNDER', barrier: '7' as string | undefined };
+        if (signal === 'Even') return { type: 'DIGITEVEN', barrier: undefined as string | undefined };
+        if (signal === 'Odd') return { type: 'DIGITODD', barrier: undefined as string | undefined };
+        if (signal.startsWith('Differs')) return { type: 'DIGITDIFF', barrier: signal.split(' ')[1] as string | undefined };
+        return null;
+    };
+    const run = async () => {
+        stopRef.current = false; setRunning(true); setProfit(0); setRuns(0);
+        let total = 0, currentStake = Number(stake), count = 0;
+        try { while (!stopRef.current) {
+            if (total >= Number(tp)) { setStatus(`🎯 TP hit $${total.toFixed(2)}`); break; }
+            if (total <= -Math.abs(Number(sl))) { setStatus(`🛑 SL hit $${total.toFixed(2)}`); break; }
+            setStatus('🤖 Scanning markets...');
+            const rows = await scanMarkets();
+            const best = rows[0];
+            if (!best || best.pct < Number(minPct)) { setStatus(`⏳ Best ${best?.market} ${best?.signal} ${best?.pct.toFixed(1)}% below ${minPct}%, waiting...`); await sleep(5000); continue; }
+            const symbol = MARKETS.find(m => m[1] === best.market)?.[0] || 'R_100';
+            const trade = signalToTrade(best.signal);
+            if (!trade) continue;
+            setStatus(`⚡ ${best.market} ${best.signal} ${best.pct.toFixed(1)}% | Buying $${currentStake.toFixed(2)}...`);
+            const b = await buyContract(symbol, trade.type, Number(currentStake.toFixed(2)), Number(ticks), trade.barrier);
+            count++; setRuns(count); let p = 0;
+            while (!stopRef.current) { const r = await api_base.api?.send({ proposal_open_contract: 1, contract_id: b.contract_id });
+                if (r?.proposal_open_contract?.is_sold) { p = Number(r.proposal_open_contract.profit || 0); break; } await sleep(500); }
+            total += p; setProfit(total);
+            if (p > 0) { currentStake = Number(stake); setStatus(`✅ Win +$${p.toFixed(2)} | Total $${total.toFixed(2)}`); }
+            else { currentStake *= Number(martingale || 1); setStatus(`❌ Loss $${p.toFixed(2)} | Next $${currentStake.toFixed(2)}`); }
+            await sleep(1000);
+        } } catch (e: any) { setStatus(`❌ ${e?.message || 'Failed. Login first.'}`); }
+        setRunning(false);
+    };
+    return (<div style={box}><h2>🤖 Auto Trading</h2><p>Scans all markets, trades best signal above your %.</p>
+        <label>Stake</label><input style={inp} type='number' step='0.01' value={stake} onChange={e => setStake(e.target.value)} />
+        <label>Take Profit</label><input style={inp} type='number' step='0.01' value={tp} onChange={e => setTp(e.target.value)} />
+        <label>Stop Loss</label><input style={inp} type='number' step='0.01' value={sl} onChange={e => setSl(e.target.value)} />
+        <label>Martingale (1 = flat)</label><input style={inp} type='number' step='0.1' value={martingale} onChange={e => setMartingale(e.target.value)} />
+        <label>Min signal %</label><input style={inp} type='number' value={minPct} onChange={e => setMinPct(e.target.value)} />
+        <label>Duration ticks</label><input style={inp} type='number' value={ticks} onChange={e => setTicks(e.target.value)} />
+        <p>Runs: {runs} | Profit: <b style={{ color: profit >= 0 ? '#00e676' : '#ff5252' }}>${profit.toFixed(2)}</b></p><p>{status}</p>
+        {!running ? <button style={btn} onClick={run}>▶ RUN AUTO</button>
+            : <button style={{ ...btn, background: '#ff1744', color: '#fff' }} onClick={() => { stopRef.current = true; setStatus('Stopping...'); }}>■ STOP</button>}
+    </div>);
+};
+const JournalTool = () => {
+    const [items, setItems] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('sk_journal') || '[]'); } catch { return []; } });
+    return (<div style={box}><h2>📓 Journal</h2>
+        {items.length ? items.map((x, i) => <p key={i}>{x}</p>) : <p>No trades yet. Quick/Speed/Bulk/Hedge trades appear here.</p>}
+        <button style={btn} onClick={() => { localStorage.removeItem('sk_journal'); setItems([]); }}>🗑 CLEAR</button></div>);
+};
+const StatsBar = () => {
+    const [text, setText] = useState('Balance: tap refresh');
+    const loadStats = useCallback(async () => { try {
+        const b = await api_base.api?.send({ balance: 1 });
+        const j = JSON.parse(localStorage.getItem('sk_journal') || '[]');
+        setText(b?.balance ? `💰 ${b.balance.currency} ${Number(b.balance.balance).toFixed(2)} | 📓 Trades logged: ${j.length}` : 'Login to see balance');
+    } catch { setText('Login to see balance'); } }, []);
+    useEffect(() => { loadStats(); }, [loadStats]);
+    return (<div style={{ margin: '12px 16px 0 16px', padding: 14, borderRadius: 12, background: '#0f172a', color: '#fff', display: 'flex', justifyContent: 'space-between' }}>
+        <b>{text}</b><button onClick={loadStats} style={{ background: '#00c853', border: 0, borderRadius: 999, padding: '4px 12px', fontWeight: 900, cursor: 'pointer' }}>Refresh</button></div>);
+};
 const HedgingTool = () => {
     const [symbol, setSymbol] = useState('R_100'); const [pair, setPair] = useState('5,4');
     const [stake, setStake] = useState('1'); const [ticks, setTicks] = useState('5'); const [status, setStatus] = useState('');
@@ -243,7 +468,6 @@ const HedgingTool = () => {
         <p>Total stake: ${(Number(stake || 0) * 2).toFixed(2)}</p>{status && <p>{status}</p>}
         <button style={btn} onClick={run}>EXECUTE HEDGE</button></div>);
 };
-
 const AppWrapper = observer(() => {
     const { connectionStatus } = useApiBase();
     const { dashboard, load_modal, run_panel, quick_strategy, summary_card, blockly_store } = useStore();
@@ -255,14 +479,14 @@ const AppWrapper = observer(() => {
     const { cancel_button_text, ok_button_text, title, message, dismissable, is_closed_on_cancel } = dialog_options as { [key: string]: string };
     const { clear } = summary_card; const { DASHBOARD } = DBOT_TABS; const BOT_BUILDER_TAB = 2;
     const init_render = React.useRef(true);
-    const hash = ['dashboard','free_bots','bot_builder','quick_bot','analysis_tool','bulk_trading','hedging_tool','trading_hub','manual_trader','signals','chart','copy_trading','tutorials'];
+    const hash = ['dashboard','free_bots','bot_builder','quick_bot','speedbot','analysis_tool','scanner','auto_trading','bulk_trading','hedging_tool','trading_hub','manual_trader','signals','chart','copy_trading','journal','tutorials'];
     const { isDesktop } = useDevice(); const location = useLocation(); const navigate = useNavigate();
     const [left_tab_shadow, setLeftTabShadow] = useState(false); const [right_tab_shadow, setRightTabShadow] = useState(false);
     const [botGroups, setBotGroups] = useState<TBotGroup[]>([]); const [premiumBotGroups, setPremiumBotGroups] = useState<TBotGroup[]>([]);
     const [bot_type, setBotType] = useState<'free' | 'premium'>('free'); const [isWelcomeVisible, setIsWelcomeVisible] = useState(true);
     const [showSocials, setShowSocials] = useState(false);
-    type TCopyEntry = { id: number; token: string; label: string; active: boolean; status: { type: 'success' | 'error' | 'info'; message: string } | null };
-    const [copyEntries, setCopyEntries] = useState<TCopyEntry[]>([{ id: 1, token: '', label: '', active: false, status: null }]);
+    type TCopyEntry = { id: number; token: string; label: string; minStake: string; maxStake: string; active: boolean; status: { type: 'success' | 'error' | 'info'; message: string } | null };
+    const [copyEntries, setCopyEntries] = useState<TCopyEntry[]>([{ id: 1, token: '', label: '', minStake: '', maxStake: '', active: false, status: null }]);
     const nextIdRef = React.useRef(2); const [tradeTypeModalState, setTradeTypeModalState] = useState(getModalState());
     const getTradeTypeModalProps = () => { const { tradeTypeData } = tradeTypeModalState; return {
         is_visible: tradeTypeModalState.isVisible, trade_type_display_name: tradeTypeData?.displayName || '',
@@ -290,7 +514,7 @@ const AppWrapper = observer(() => {
         else navigate(`${window.location.search}#${hash[active_tab] || hash[0]}`);
         if (active_tour !== '') setActiveTour('');
         const mainElement = document.querySelector('.main__container');
-        if (active_tab === 12 && !isDesktop) { document.body.style.overflow = 'hidden'; mainElement?.classList.add('no-scroll'); }
+        if (active_tab === 16 && !isDesktop) { document.body.style.overflow = 'hidden'; mainElement?.classList.add('no-scroll'); }
         else { document.body.style.overflow = ''; mainElement?.classList.remove('no-scroll'); } }, [active_tab]);
     React.useEffect(() => { const t = setTimeout(() => { if (active_tab === BOT_BUILDER_TAB && Blockly?.derivWorkspace?.trashcan) {
         const y = window.innerHeight - 250;
@@ -310,18 +534,16 @@ const AppWrapper = observer(() => {
         const workspace = window.Blockly?.derivWorkspace; if (!workspace) return alert('Workspace not ready. Please try again.');
         await load({ block_string: bot.xmlContent, file_name: bot.title, workspace, from: save_types.GOOGLE_DRIVE, show_snackbar: true, drop_event: null, strategy_id: null, showIncompatibleStrategyDialog: () => Promise.resolve(false) });
         setActiveTab(BOT_BUILDER_TAB); onEntered?.(); } catch { alert('Failed to load bot. Please try again.'); } }, [setActiveTab, onEntered]);
-    const handleBulkTradingBotClick = useCallback(async () => { try {
-        const r = await fetch(`${BOT_ASSET_PATH}${BULK_TRADING_BOT_FILE}`); if (!r.ok) return alert('Bulk Trading Bot file not found.');
-        const workspace = window.Blockly?.derivWorkspace; if (!workspace) return alert('Workspace not ready. Please try again.');
-        await load({ block_string: await r.text(), file_name: 'BULK_TRADING_APOLLO_DIGITS', workspace, from: save_types.LOCAL, show_snackbar: true, drop_event: null, strategy_id: null, showIncompatibleStrategyDialog: () => Promise.resolve(false) });
-        setActiveTab(BOT_BUILDER_TAB); onEntered?.(); } catch { alert('Failed to load Bulk Trading Bot.'); } }, [setActiveTab, onEntered]);
     const updateEntry = (id: number, patch: Partial<TCopyEntry>) => setCopyEntries(p => p.map(e => e.id === id ? { ...e, ...patch } : e));
-    const handleAddToken = () => setCopyEntries(p => [...p, { id: nextIdRef.current++, token: '', label: '', active: false, status: null }]);
+    const handleAddToken = () => setCopyEntries(p => [...p, { id: nextIdRef.current++, token: '', label: '', minStake: '', maxStake: '', active: false, status: null }]);
     const handleRemoveEntry = async (entry: TCopyEntry) => { if (entry.active) { try { await api_base.api?.send({ copy_stop: entry.token.trim() }); } catch {} } setCopyEntries(p => p.filter(e => e.id !== entry.id)); };
     const handleToggleCopy = useCallback(async (entry: TCopyEntry) => {
         if (!entry.active) { if (!entry.token.trim()) return updateEntry(entry.id, { status: { type: 'error', message: 'Enter a Read-Only token first.' } });
             updateEntry(entry.id, { status: { type: 'info', message: 'Connecting…' } });
-            try { const res = await api_base.api?.send({ copy_start: entry.token.trim() });
+            try { const req: any = { copy_start: entry.token.trim() };
+                if (entry.minStake) req.min_trade_stake = Number(entry.minStake);
+                if (entry.maxStake) req.max_trade_stake = Number(entry.maxStake);
+                const res = await api_base.api?.send(req);
                 updateEntry(entry.id, res?.error ? { status: { type: 'error', message: res.error.message } } : { active: true, status: { type: 'success', message: '✅ Copying active' } });
             } catch (err: any) { updateEntry(entry.id, { status: { type: 'error', message: err?.message || 'Error' } }); }
         } else { updateEntry(entry.id, { status: { type: 'info', message: 'Stopping…' } });
@@ -342,7 +564,7 @@ const AppWrapper = observer(() => {
         <div className='main'><div className={classNames('main__container', { 'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop })}><div>
         {!isDesktop && left_tab_shadow && <span className='tabs-shadow tabs-shadow--left' />}
         <Tabs active_index={active_tab} className='main__tabs' onTabItemClick={handleTabChange} top>
-            <div label={<><DashboardIcon /><Localize i18n_default_text='Dashboard' /></>} id='id-dbot-dashboard'><Dashboard handleTabChange={handleTabChange} /></div>
+            <div label={<><DashboardIcon /><Localize i18n_default_text='Dashboard' /></>} id='id-dbot-dashboard'><><StatsBar /><Dashboard handleTabChange={handleTabChange} /></></div>
             <div label={<><FreeBotsIcon /><Localize i18n_default_text='Free Bots' /></>} id='id-free-bots'><div className='free-bots'><h2 className='free-bots__heading'><Localize i18n_default_text='Bots' /></h2>
                 <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', margin: '16px 0 24px', flexWrap: 'wrap' }}>
                     <button onClick={() => setBotType('free')} style={{ padding: '12px 28px', borderRadius: '999px', border: '1px solid #00c853', cursor: 'pointer', fontWeight: 900, background: bot_type === 'free' ? '#00c853' : 'transparent', color: bot_type === 'free' ? '#04150a' : '#00e676' }}>Free Bots</button>
@@ -350,22 +572,22 @@ const AppWrapper = observer(() => {
                 <div className='free-bots__content-wrapper'>{shownGroups.length ? shownGroups.map(group => (
                     <div className='free-bots__group' key={group.label}><h3 className='free-bots__group-label'>{group.label}</h3>
                     <ul className='free-bots__content'>{group.bots.map(bot => (<li className='free-bot' key={bot.filePath} onClick={() => handleBotClick(bot)}><div className='free-bot__details'><h3 className='free-bot__title'>{bot.title}</h3><div className='free-bot__description'><Localize i18n_default_text='Quick-load XML' /></div></div></li>))}</ul></div>
-                )) : <div className='free-bots__empty'>{bot_type === 'premium' ? 'Premium Bots coming soon.' : 'Loading curated strategies…'}</div>}</div></div></div>
+                )) : <div className='free-bots__empty'>Loading bots…</div>}</div></div></div>
             <div label={<><BotBuilderIcon /><Localize i18n_default_text='Bot Builder' /></>} id='id-bot-builder' />
             <div label={<><QuickBotIcon /><Localize i18n_default_text='Quick Bot' /></>} id='id-quick-bot'><QuickBot /></div>
-            <div label={<><AnalysisToolIcon /><Localize i18n_default_text='Analysis Tool' /></>} id='id-analysis-tool'><Suspense fallback={<ChunkLoader message={localize('Please wait, loading analysis tool...')} />}><AnalysisTool /></Suspense></div>
-            <div label={<><BulkTradingIcon /><Localize i18n_default_text='Bulk Trading' /></>} id='id-bulk-trading'><div className='bulk-trading'><h2 className='bulk-trading__heading'><Localize i18n_default_text='Bulk Trading Bot' /></h2>
-                <div className='bulk-trading__content-wrapper'><div className='bulk-trading__bot-preview'><h3><Localize i18n_default_text='Pre-built Bulk Trading Strategy' /></h3>
-                <ul className='bulk-trading__features'><li>✅ Purchases 5 contracts simultaneously</li><li>✅ Risk diversification across multiple positions</li><li>✅ Automated profit/loss management</li><li>✅ Customizable contract types and amounts</li></ul>
-                <button className='bulk-trading__load-btn' onClick={handleBulkTradingBotClick}><Localize i18n_default_text='Load Bulk Trading Bot' /></button></div></div></div></div>
+            <div label={<><QuickBotIcon /><Localize i18n_default_text='Speedbot' /></>} id='id-speedbot'><SpeedBot /></div>
+            <div label={<><AnalysisToolIcon /><Localize i18n_default_text='Analysis Tool' /></>} id='id-analysis-tool'><DigitAnalysis /></div>
+            <div label={<><AnalysisToolIcon /><Localize i18n_default_text='AI Scanner' /></>} id='id-scanner'><ScannerTool /></div>
+            <div label={<><QuickBotIcon /><Localize i18n_default_text='Auto Trading' /></>} id='id-auto-trading'><AutoTrader /></div>
+            <div label={<><BulkTradingIcon /><Localize i18n_default_text='Bulk Trading' /></>} id='id-bulk-trading'><BulkTrader /></div>
             <div label={<><HedgingIcon /><Localize i18n_default_text='Hedging Tool' /></>} id='id-hedging-tool'><HedgingTool /></div>
             <div label={<><TradingHubIcon /><Localize i18n_default_text='Trading Hub' /></>} id='id-trading-hub'><div className='dashboard__chart-wrapper'><iframe src='https://mekop.netlify.app' width='100%' height={600} title='Trading Hub' frameBorder={0} style={{ border: 'none' }} /></div></div>
             <div label={<><DTraderIcon /><Localize i18n_default_text='Manual Trader' /></>} id='id-dtrader'><div style={{ width: '100%', height: 'calc(100vh - 56px)', overflow: 'hidden', position: 'relative' }}>
                 <iframe src='https://ddtrader.netlify.app/' width='100%' style={{ border: 'none', display: 'block', position: 'absolute', top: '-60px', left: 0, width: '100%', height: 'calc(100% + 60px)' }} title='Manual Trader' frameBorder={0} allow='clipboard-read; clipboard-write' /></div></div>
-            <div label={<><SignalsIcon /><Localize i18n_default_text='Signals' /></>} id='id-signals'><div className='dashboard__chart-wrapper'><iframe src='signals' width='100%' height={600} title='Signals' frameBorder={0} /></div></div>
+            <div label={<><SignalsIcon /><Localize i18n_default_text='Signals' /></>} id='id-signals'><ScannerTool title='📡 Signals' /></div>
             <div label={<><ChartsIcon /><Localize i18n_default_text='Charts' /></>} id={is_chart_modal_visible || is_trading_view_modal_visible ? 'id-charts--disabled' : 'id-charts'}><Suspense fallback={<ChunkLoader message={localize('Please wait, loading chart...')} />}><ChartWrapper show_digits_stats={false} /></Suspense></div>
             <div label={<><CopyTradingIcon /><Localize i18n_default_text='Copy Trading' /></>} id='id-copy-trading'><div className='copy-trading'>
-                <div className='copy-trading__header'><div><h2 className='copy-trading__heading'>Copy Trading</h2><p className='copy-trading__description'>Add one or more trader Read-Only tokens to mirror their live trades.</p></div>
+                <div className='copy-trading__header'><div><h2 className='copy-trading__heading'>Copy Trading</h2><p className='copy-trading__description'>Login Real to copy Demo trader to Real. Set min/max stake to control size.</p></div>
                 <button className='copy-trading__add-btn' onClick={handleAddToken}>+ Add Trader</button></div>
                 <div className='copy-trading__entries'>{copyEntries.map((entry, idx) => (
                     <div key={entry.id} className={`copy-trading__entry ${entry.active ? 'copy-trading__entry--active' : ''}`}>
@@ -373,9 +595,12 @@ const AppWrapper = observer(() => {
                         {copyEntries.length > 1 && <button className='copy-trading__remove-btn' onClick={() => handleRemoveEntry(entry)}>✕</button>}</div>
                         <input className='copy-trading__token-input' type='text' placeholder='Read-Only API token' value={entry.token} onChange={e => updateEntry(entry.id, { token: e.target.value })} disabled={entry.active} />
                         <input className='copy-trading__label-input' type='text' placeholder='Label (optional)' value={entry.label} onChange={e => updateEntry(entry.id, { label: e.target.value })} disabled={entry.active} />
+                        <input className='copy-trading__label-input' type='number' step='0.01' placeholder='Min stake (optional)' value={entry.minStake} onChange={e => updateEntry(entry.id, { minStake: e.target.value })} disabled={entry.active} />
+                        <input className='copy-trading__label-input' type='number' step='0.01' placeholder='Max stake (optional)' value={entry.maxStake} onChange={e => updateEntry(entry.id, { maxStake: e.target.value })} disabled={entry.active} />
                         <div className='copy-trading__entry-footer'>{entry.status && <span className={`copy-trading__status copy-trading__status--${entry.status.type}`}>{entry.status.message}</span>}
                         <button className={`copy-trading__action-btn ${entry.active ? 'copy-trading__action-btn--stop' : 'copy-trading__action-btn--start'}`} onClick={() => handleToggleCopy(entry)} disabled={!entry.token.trim() && !entry.active}>{entry.active ? 'Stop' : 'Start Copying'}</button></div>
                     </div>))}</div></div></div>
+            <div label={<><SignalsIcon /><Localize i18n_default_text='Journal' /></>} id='id-journal'><JournalTool /></div>
             <div label={<><TutorialsIcon /><Localize i18n_default_text='Tutorials' /></>} id='id-tutorials'><div className='tutorials-wrapper'><Suspense fallback={<ChunkLoader message={localize('Please wait, loading tutorials...')} />}><Tutorial handleTabChange={handleTabChange} /></Suspense></div></div>
         </Tabs>
         {!isDesktop && right_tab_shadow && <span className='tabs-shadow tabs-shadow--right' />}
