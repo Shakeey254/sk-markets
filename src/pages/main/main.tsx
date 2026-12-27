@@ -370,66 +370,161 @@ async function scanMarkets() {
 const ScannerTool = ({ title = '🤖 AI Scanner' }: { title?: string }) => {
     const [rows, setRows] = useState<{ market: string; signal: string; pct: number }[]>([]);
     const [status, setStatus] = useState('Tap scan'); const [busy, setBusy] = useState(false);
+    const [auto, setAuto] = useState(false); const [stake, setStake] = useState('0.35'); const [ticks, setTicks] = useState('5');
     const scan = useCallback(async () => { setBusy(true); setStatus('Scanning all markets...');
         try { setRows(await scanMarkets()); setStatus(`Updated ${new Date().toLocaleTimeString()}`); }
         catch (e: any) { setStatus(`❌ ${e?.message || 'Failed'}`); } setBusy(false); }, []);
     useEffect(() => { scan(); }, [scan]);
+    useEffect(() => { if (!auto) return; const t = setInterval(scan, 15000); return () => clearInterval(t); }, [auto, scan]);
+    const trade = async (r: { market: string; signal: string; pct: number }) => {
+        const symbol = MARKETS.find(m => m[1] === r.market)?.[0] || 'R_100';
+        const map: Record<string, [string, string | undefined]> = {
+            'Over 2': ['DIGITOVER', '2'], 'Under 7': ['DIGITUNDER', '7'],
+            'Even': ['DIGITEVEN', undefined], 'Odd': ['DIGITODD', undefined],
+        };
+        const t = r.signal.startsWith('Differs') ? ['DIGITDIFF', r.signal.split(' ')[1]] as [string, string] : map[r.signal];
+        if (!t) return;
+        setStatus(`Buying ${r.market} ${r.signal}...`);
+        try { const b = await buyContract(symbol, t[0], Number(stake), Number(ticks), t[1]);
+            setStatus(`✅ Bought ${r.signal} #${b.contract_id}`); }
+        catch (e: any) { setStatus(`❌ ${e?.message || 'Failed. Login first.'}`); }
+    };
     return (<div style={box}><h2>{title}</h2><p>{status}</p>
+        <label>Stake</label><input style={inp} type='number' step='0.01' value={stake} onChange={e => setStake(e.target.value)} />
+        <label>Duration ticks</label><input style={inp} type='number' value={ticks} onChange={e => setTicks(e.target.value)} />
+        <label><input type='checkbox' checked={auto} onChange={e => setAuto(e.target.checked)} /> Auto scan 15s</label>
+        <div style={{ marginTop: 14 }}>
         {rows.slice(0, 20).map((r, i) => (
-            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 12px', marginBottom: 8, borderRadius: 10, background: i < 3 ? '#052e16' : '#020617', border: '1px solid #334155' }}>
+            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '10px 12px', marginBottom: 8, borderRadius: 10, background: i < 3 ? '#052e16' : '#020617', border: '1px solid #334155' }}>
                 <span>{i + 1}. {r.market}</span><b>{r.signal}</b><span style={{ color: '#00e676' }}>{r.pct.toFixed(1)}%</span>
+                <button onClick={() => trade(r)} style={{ background: '#00c853', border: 0, borderRadius: 999, padding: '6px 12px', fontWeight: 900, cursor: 'pointer' }}>Trade</button>
             </div>))}
+        </div>
         <button style={btn} disabled={busy} onClick={scan}>{busy ? '⏳ SCANNING...' : '🔄 SCAN AGAIN'}</button></div>);
 };
+const EntryScanner = () => {
+    const pairs = [['Over1 / Under8', '1', '8'], ['Over2 / Under7', '2', '7'], ['Over3 / Under6', '3', '6']];
+    const [pair, setPair] = useState(0); const [depth, setDepth] = useState('3000'); const [ticks, setTicks] = useState('3000');
+    const [best, setBest] = useState<any>(null); const [status, setStatus] = useState('Not scanned yet'); const [busy, setBusy] = useState(false);
+    const [stake, setStake] = useState('0.35');
+    const scan = async () => {
+        setBusy(true); setStatus('Scanning markets...');
+        try {
+            const [, over, under] = pairs[pair];
+            const a = await api_base.api?.send({ active_symbols: 'brief' });
+            let top: any = null;
+            for (const [symbol, name] of MARKETS) {
+                const sym = a?.active_symbols?.find((s: any) => s.symbol === symbol);
+                const pip = sym?.pip ? Math.max(0, Math.round(-Math.log10(sym.pip))) : 2;
+                const h = await api_base.api?.send({ ticks_history: symbol, count: Math.min(Number(depth) || 1000, 5000), end: 'latest', style: 'ticks' });
+                if (!h?.history?.prices) continue;
+                const ds = (h.history.prices as number[]).map(p => Number(p.toFixed(pip).slice(-1)));
+                const overPct = (ds.filter(d => d > Number(over)).length / ds.length) * 100;
+                const underPct = (ds.filter(d => d < Number(under)).length / ds.length) * 100;
+                const cand = overPct >= underPct
+                    ? { symbol, name, trade: `Over ${over}`, type: 'DIGITOVER', barrier: over, pct: overPct }
+                    : { symbol, name, trade: `Under ${under}`, type: 'DIGITUNDER', barrier: under, pct: underPct };
+                if (!top || cand.pct > top.pct) top = cand;
+            }
+            setBest(top);
+            setStatus(top ? `✅ Best: ${top.name} ${top.trade} ${top.pct.toFixed(1)}%` : 'No market found');
+        } catch (e: any) { setStatus(`❌ ${e?.message || 'Failed'}`); }
+        setBusy(false);
+    };
+    const loadBot = async () => {
+        if (!best) return setStatus('Scan first');
+        setStatus(`Buying ${best.name} ${best.trade}...`);
+        try { const b = await buyContract(best.symbol, best.type, Number(stake), 5, best.barrier);
+            setStatus(`✅ Scanner Bot bought #${b.contract_id}`); }
+        catch (e: any) { setStatus(`❌ ${e?.message || 'Failed. Login first.'}`); }
+    };
+    const lightInp = { ...inp, background: '#fff', color: '#0f172a' };
+    return (<div style={{ ...box, background: '#f8fafc', color: '#0f172a' }}>
+        <h2>Entry Scanner</h2>
+        <div style={{ background: 'linear-gradient(135deg,#082f49,#0e7490)', color: '#fff', borderRadius: 16, padding: 20, marginBottom: 14 }}>
+            <small>✦ RECOVERY ENGINE</small>
+            <h3>Over {pairs[pair][1]} / Under {pairs[pair][2]} Scanner</h3>
+            <p>Scans Over {pairs[pair][1]} and Under {pairs[pair][2]} with recovery confirmation.</p>
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+            {pairs.map((p, i) => (
+                <button key={p[0]} onClick={() => setPair(i)} style={{ flex: 1, padding: 12, borderRadius: 999, border: '1px solid #cbd5e1', cursor: 'pointer', fontWeight: 800,
+                    background: pair === i ? 'linear-gradient(90deg,#2563eb,#38bdf8)' : '#fff', color: pair === i ? '#fff' : '#0f172a' }}>{p[0]}</button>))}
+        </div>
+        <div style={{ display: 'flex', gap: 12 }}>
+            <div style={{ flex: 1 }}><label>SCAN DEPTH</label><input style={lightInp} type='number' value={depth} onChange={e => setDepth(e.target.value)} /></div>
+            <div style={{ flex: 1 }}><label>MODE</label><input style={lightInp} value={`O${pairs[pair][1]} / U${pairs[pair][2]}`} readOnly /></div>
+            <div style={{ flex: 1 }}><label>TICKS</label><input style={lightInp} type='number' value={ticks} onChange={e => setTicks(e.target.value)} /></div>
+        </div>
+        <div style={{ display: 'flex', gap: 12 }}>
+            <div style={{ flex: 1 }}><label>SELECTED MARKET</label><div style={{ padding: 14, border: '1px solid #cbd5e1', borderRadius: 12, margin: '6px 0 14px' }}>{best ? `${best.name} ${best.pct.toFixed(1)}%` : 'Scan to find the best market'}</div></div>
+            <div style={{ flex: 1 }}><label>TRADE TYPE</label><div style={{ padding: 14, border: '1px solid #cbd5e1', borderRadius: 12, margin: '6px 0 14px' }}>{best ? best.trade : 'Waiting for scan'}</div></div>
+        </div>
+        <label>Stake</label><input style={lightInp} type='number' step='0.01' value={stake} onChange={e => setStake(e.target.value)} />
+        <p>🤖 {status}</p>
+        <div style={{ display: 'flex', gap: 10 }}>
+            <button style={{ ...btn, background: 'linear-gradient(90deg,#2563eb,#38bdf8)', color: '#fff' }} disabled={busy} onClick={scan}>{busy ? '⏳ Scanning...' : '⌕ Scan Markets'}</button>
+            <button style={{ ...btn, background: '#fff', border: '1px solid #cbd5e1' }} onClick={loadBot}>🤖 Load Scanner Bot</button>
+        </div>
+    </div>);
+};
 const AutoTrader = () => {
-    const [stake, setStake] = useState('0.35'); const [tp, setTp] = useState('5'); const [sl, setSl] = useState('10');
-    const [martingale, setMartingale] = useState('1'); const [ticks, setTicks] = useState('5'); const [minPct, setMinPct] = useState('70');
-    const [running, setRunning] = useState(false); const [status, setStatus] = useState('Stopped');
+    const [stake, setStake] = useState('0.5'); const [tp, setTp] = useState('5'); const [sl, setSl] = useState('10');
+    const [martingale, setMartingale] = useState('2');
+    const [running, setRunning] = useState(false); const [status, setStatus] = useState('Over 2 / Under 8');
     const [profit, setProfit] = useState(0); const [runs, setRuns] = useState(0);
     const stopRef = React.useRef(false);
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-    const signalToTrade = (signal: string) => {
-        if (signal === 'Over 2') return { type: 'DIGITOVER', barrier: '2' as string | undefined };
-        if (signal === 'Under 7') return { type: 'DIGITUNDER', barrier: '7' as string | undefined };
-        if (signal === 'Even') return { type: 'DIGITEVEN', barrier: undefined as string | undefined };
-        if (signal === 'Odd') return { type: 'DIGITODD', barrier: undefined as string | undefined };
-        if (signal.startsWith('Differs')) return { type: 'DIGITDIFF', barrier: signal.split(' ')[1] as string | undefined };
-        return null;
-    };
     const run = async () => {
         stopRef.current = false; setRunning(true); setProfit(0); setRuns(0);
         let total = 0, currentStake = Number(stake), count = 0;
         try { while (!stopRef.current) {
             if (total >= Number(tp)) { setStatus(`🎯 TP hit $${total.toFixed(2)}`); break; }
             if (total <= -Math.abs(Number(sl))) { setStatus(`🛑 SL hit $${total.toFixed(2)}`); break; }
-            setStatus('🤖 Scanning markets...');
-            const rows = await scanMarkets();
-            const best = rows[0];
-            if (!best || best.pct < Number(minPct)) { setStatus(`⏳ Best ${best?.market} ${best?.signal} ${best?.pct.toFixed(1)}% below ${minPct}%, waiting...`); await sleep(5000); continue; }
-            const symbol = MARKETS.find(m => m[1] === best.market)?.[0] || 'R_100';
-            const trade = signalToTrade(best.signal);
-            if (!trade) continue;
-            setStatus(`⚡ ${best.market} ${best.signal} ${best.pct.toFixed(1)}% | Buying $${currentStake.toFixed(2)}...`);
-            const b = await buyContract(symbol, trade.type, Number(currentStake.toFixed(2)), Number(ticks), trade.barrier);
+            setStatus('🤖 Scanning Volatility & Jump...');
+            const a = await api_base.api?.send({ active_symbols: 'brief' });
+            let best: any = null;
+            for (const [symbol, name] of MARKETS.filter(m => m[1].startsWith('Volatility') || m[1].startsWith('Jump'))) {
+                const sym = a?.active_symbols?.find((s: any) => s.symbol === symbol);
+                const pip = sym?.pip ? Math.max(0, Math.round(-Math.log10(sym.pip))) : 2;
+                const h = await api_base.api?.send({ ticks_history: symbol, count: 500, end: 'latest', style: 'ticks' });
+                if (!h?.history?.prices) continue;
+                const ds = (h.history.prices as number[]).map(p => Number(p.toFixed(pip).slice(-1)));
+                const over2 = (ds.filter(d => d > 2).length / ds.length) * 100;
+                const under8 = (ds.filter(d => d < 8).length / ds.length) * 100;
+                const cand = over2 >= under8
+                    ? { symbol, name, signal: 'Over 2', type: 'DIGITOVER', barrier: '2', pct: over2 }
+                    : { symbol, name, signal: 'Under 8', type: 'DIGITUNDER', barrier: '8', pct: under8 };
+                if (!best || cand.pct > best.pct) best = cand;
+            }
+            if (!best) { await sleep(3000); continue; }
+            setStatus(`⚡ ${best.name} ${best.signal} ${best.pct.toFixed(1)}% | $${currentStake.toFixed(2)}`);
+            const b = await buyContract(best.symbol, best.type, Number(currentStake.toFixed(2)), 5, best.barrier);
             count++; setRuns(count); let p = 0;
             while (!stopRef.current) { const r = await api_base.api?.send({ proposal_open_contract: 1, contract_id: b.contract_id });
                 if (r?.proposal_open_contract?.is_sold) { p = Number(r.proposal_open_contract.profit || 0); break; } await sleep(500); }
             total += p; setProfit(total);
             if (p > 0) { currentStake = Number(stake); setStatus(`✅ Win +$${p.toFixed(2)} | Total $${total.toFixed(2)}`); }
-            else { currentStake *= Number(martingale || 1); setStatus(`❌ Loss $${p.toFixed(2)} | Next $${currentStake.toFixed(2)}`); }
+            else { currentStake *= Number(martingale || 1); setStatus(`❌ Loss $${p.toFixed(2)} | Recovery $${currentStake.toFixed(2)}`); }
             await sleep(1000);
         } } catch (e: any) { setStatus(`❌ ${e?.message || 'Failed. Login first.'}`); }
         setRunning(false);
     };
-    return (<div style={box}><h2>🤖 Auto Trading</h2><p>Scans all markets, trades best signal above your %.</p>
-        <label>Stake</label><input style={inp} type='number' step='0.01' value={stake} onChange={e => setStake(e.target.value)} />
-        <label>Take Profit</label><input style={inp} type='number' step='0.01' value={tp} onChange={e => setTp(e.target.value)} />
-        <label>Stop Loss</label><input style={inp} type='number' step='0.01' value={sl} onChange={e => setSl(e.target.value)} />
-        <label>Martingale (1 = flat)</label><input style={inp} type='number' step='0.1' value={martingale} onChange={e => setMartingale(e.target.value)} />
-        <label>Min signal %</label><input style={inp} type='number' value={minPct} onChange={e => setMinPct(e.target.value)} />
-        <label>Duration ticks</label><input style={inp} type='number' value={ticks} onChange={e => setTicks(e.target.value)} />
-        <p>Runs: {runs} | Profit: <b style={{ color: profit >= 0 ? '#00e676' : '#ff5252' }}>${profit.toFixed(2)}</b></p><p>{status}</p>
-        {!running ? <button style={btn} onClick={run}>▶ RUN AUTO</button>
+    const field = (label: string, value: string, set: (v: string) => void) => (
+        <div style={{ flex: 1 }}><label style={{ fontSize: 11, letterSpacing: 1 }}>{label}</label>
+        <input style={inp} type='number' step='0.01' value={value} onChange={e => set(e.target.value)} /></div>);
+    return (<div style={{ ...box, background: '#020617', border: '1px solid #164e63' }}>
+        <h2>🧠 Pro <span style={{ color: '#22d3ee' }}>AI</span></h2>
+        <p style={{ color: '#22d3ee', letterSpacing: 2, fontSize: 12 }}>SESSION SETTINGS</p>
+        <div style={{ display: 'flex', gap: 12 }}>{field('STAKE (USD)', stake, setStake)}{field('MARTINGALE', martingale, setMartingale)}</div>
+        <div style={{ display: 'flex', gap: 12 }}>{field('TAKE PROFIT (USD)', tp, setTp)}{field('STOP LOSS (USD)', sl, setSl)}</div>
+        <div style={{ width: 170, height: 170, margin: '20px auto', borderRadius: '50%', border: '2px solid #22d3ee',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', boxShadow: '0 0 40px #0891b2' }}>
+            <b style={{ fontSize: 22 }}>PRO AI</b><span style={{ fontSize: 12 }}>Volatility & Jump indices</span>
+        </div>
+        <p style={{ textAlign: 'center' }}><b>{status}</b></p>
+        <p style={{ textAlign: 'center' }}>Runs: {runs} | Profit: <b style={{ color: profit >= 0 ? '#00e676' : '#ff5252' }}>${profit.toFixed(2)}</b></p>
+        {!running ? <button style={{ ...btn, background: 'linear-gradient(90deg,#22d3ee,#5eead4)' }} onClick={run}>Scan & start</button>
             : <button style={{ ...btn, background: '#ff1744', color: '#fff' }} onClick={() => { stopRef.current = true; setStatus('Stopping...'); }}>■ STOP</button>}
     </div>);
 };
@@ -484,7 +579,7 @@ const AppWrapper = observer(() => {
     const [left_tab_shadow, setLeftTabShadow] = useState(false); const [right_tab_shadow, setRightTabShadow] = useState(false);
     const [botGroups, setBotGroups] = useState<TBotGroup[]>([]); const [premiumBotGroups, setPremiumBotGroups] = useState<TBotGroup[]>([]);
     const [bot_type, setBotType] = useState<'free' | 'premium'>('free'); const [isWelcomeVisible, setIsWelcomeVisible] = useState(true);
-    const [showSocials, setShowSocials] = useState(false);
+    const [showSocials, setShowSocials] = useState(false); const [showAI, setShowAI] = useState(false);
     type TCopyEntry = { id: number; token: string; label: string; minStake: string; maxStake: string; active: boolean; status: { type: 'success' | 'error' | 'info'; message: string } | null };
     const [copyEntries, setCopyEntries] = useState<TCopyEntry[]>([{ id: 1, token: '', label: '', minStake: '', maxStake: '', active: false, status: null }]);
     const nextIdRef = React.useRef(2); const [tradeTypeModalState, setTradeTypeModalState] = useState(getModalState());
@@ -561,6 +656,18 @@ const AppWrapper = observer(() => {
             <button onClick={() => setShowSocials(!showSocials)} style={{ padding: '6px 14px', borderRadius: 999, background: '#00c853', color: '#04150a', border: 0, fontWeight: 900, cursor: 'pointer', position: 'relative', zIndex: 10000 }}>Socials ▾</button>
             {showSocials && SOCIAL_LINKS.map(s => <a key={s.label} href={s.href} target='_blank' rel='noreferrer' style={{ padding: '6px 12px', borderRadius: 999, background: '#111827', color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: 700, position: 'relative', zIndex: 10000 }}>{s.label}</a>)}
         </div>
+        <button onClick={() => setShowAI(true)} style={{ position: 'fixed', bottom: 18, left: '50%', transform: 'translateX(-50%)', zIndex: 10001, width: 64, height: 64, borderRadius: '50%', border: 0, background: 'linear-gradient(135deg,#a855f7,#6366f1)', color: '#fff', fontSize: 22, fontWeight: 900, cursor: 'pointer', boxShadow: '0 0 24px #a855f7' }}>AI</button>
+        {showAI && (
+            <div style={{ position: 'fixed', inset: 0, zIndex: 10002, background: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+                <div style={{ width: 'min(560px,100%)', background: '#020617', color: '#fff', border: '1px solid #164e63', borderRadius: 16, padding: 20 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}><h2>🧠 AI Scanner</h2>
+                    <button onClick={() => setShowAI(false)} style={{ background: 'none', border: 0, color: '#fff', fontSize: 22, cursor: 'pointer' }}>✕</button></div>
+                    <div onClick={() => { setShowAI(false); handleTabChange(6); }} style={{ border: '1px solid #334155', borderRadius: 12, padding: 16, marginBottom: 12, cursor: 'pointer' }}>
+                        <small>01 · ENTRY</small><h3>Entry Scanner</h3><p>Find the market. Load the settings into your bot.</p></div>
+                    <div onClick={() => { setShowAI(false); handleTabChange(7); }} style={{ border: '1px solid #b45309', borderRadius: 12, padding: 16, cursor: 'pointer' }}>
+                        <small>02 · PRO</small><h3>Pro AI</h3><p>Auto trading with smart recovery selection.</p></div>
+                </div>
+            </div>)}
         <div className='main'><div className={classNames('main__container', { 'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop })}><div>
         {!isDesktop && left_tab_shadow && <span className='tabs-shadow tabs-shadow--left' />}
         <Tabs active_index={active_tab} className='main__tabs' onTabItemClick={handleTabChange} top>
@@ -577,8 +684,8 @@ const AppWrapper = observer(() => {
             <div label={<><QuickBotIcon /><Localize i18n_default_text='Quick Bot' /></>} id='id-quick-bot'><QuickBot /></div>
             <div label={<><QuickBotIcon /><Localize i18n_default_text='Speedbot' /></>} id='id-speedbot'><SpeedBot /></div>
             <div label={<><AnalysisToolIcon /><Localize i18n_default_text='Analysis Tool' /></>} id='id-analysis-tool'><DigitAnalysis /></div>
-            <div label={<><AnalysisToolIcon /><Localize i18n_default_text='AI Scanner' /></>} id='id-scanner'><ScannerTool /></div>
-            <div label={<><QuickBotIcon /><Localize i18n_default_text='Auto Trading' /></>} id='id-auto-trading'><AutoTrader /></div>
+            <div label={<><AnalysisToolIcon /><Localize i18n_default_text='AI Scanner' /></>} id='id-scanner'><EntryScanner /></div>
+            <div label={<><QuickBotIcon /><Localize i18n_default_text='Pro AI' /></>} id='id-auto-trading'><AutoTrader /></div>
             <div label={<><BulkTradingIcon /><Localize i18n_default_text='Bulk Trading' /></>} id='id-bulk-trading'><BulkTrader /></div>
             <div label={<><HedgingIcon /><Localize i18n_default_text='Hedging Tool' /></>} id='id-hedging-tool'><HedgingTool /></div>
             <div label={<><TradingHubIcon /><Localize i18n_default_text='Trading Hub' /></>} id='id-trading-hub'><div className='dashboard__chart-wrapper'><iframe src='https://mekop.netlify.app' width='100%' height={600} title='Trading Hub' frameBorder={0} style={{ border: 'none' }} /></div></div>
