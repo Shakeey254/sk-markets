@@ -290,18 +290,18 @@ const BulkTrader = () => {
 
 const DigitAnalysis = () => {
     const [symbol, setSymbol] = useState('R_100'); const [count, setCount] = useState('1000');
-    const [digits, setDigits] = useState<number[]>([]); const [status, setStatus] = useState(''); const [auto, setAuto] = useState(false);
-    const loadDigits = useCallback(async () => { try { setDigits(await getDigits(symbol, Number(count))); setStatus(`Updated ${new Date().toLocaleTimeString()}`); }
+    const [digits, setDigits] = useState<number[]>([]); const [status, setStatus] = useState(''); const [auto, setAuto] = useState(true);
+    const loadDigits = useCallback(async () => { try { setDigits(await getDigits(symbol, Number(count))); setStatus(`🔴 LIVE ${new Date().toLocaleTimeString()}`); }
         catch (e: any) { setStatus(`❌ ${e?.message || 'Failed'}`); } }, [symbol, count]);
     useEffect(() => { loadDigits(); }, [loadDigits]);
-    useEffect(() => { if (!auto) return; const t = setInterval(loadDigits, 3000); return () => clearInterval(t); }, [auto, loadDigits]);
+    useEffect(() => { if (!auto) return; const t = setInterval(loadDigits, 1000); return () => clearInterval(t); }, [auto, loadDigits]);
     const pct = (fn: (d: number) => boolean) => digits.length ? (digits.filter(fn).length / digits.length) * 100 : 0;
     const digitPct = [0,1,2,3,4,5,6,7,8,9].map(d => pct(x => x === d));
     const max = Math.max(...digitPct); const min = Math.min(...digitPct);
     return (<div style={box}><h2>📊 Analysis Tool</h2>
         <MarketSelect value={symbol} set={setSymbol} />
         <label>Last ticks</label><select style={inp} value={count} onChange={e => setCount(e.target.value)}><option>100</option><option>500</option><option>1000</option><option>2000</option></select>
-        <label><input type='checkbox' checked={auto} onChange={e => setAuto(e.target.checked)} /> Auto refresh 3s</label><p>{status}</p>
+        <label><input type='checkbox' checked={auto} onChange={e => setAuto(e.target.checked)} /> 🔴 Live (1s)</label><p>{status}</p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, margin: '16px 0' }}>
             {digitPct.map((p,d) => (<div key={d} style={{ width: 64, height: 64, borderRadius: '50%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
                 border: `3px solid ${p === max ? '#00e676' : p === min ? '#ff5252' : '#334155'}`, background: digits[digits.length-1] === d ? '#00c853' : '#020617', color: '#fff' }}>
@@ -465,17 +465,6 @@ const JournalTool = () => {
     return (<div style={box}><h2>📓 Journal</h2>
         {items.length ? items.map((x,i) => <p key={i}>{x}</p>) : <p>No trades yet. Quick/Speed/Bulk/Hedge trades appear here.</p>}
         <button style={btn} onClick={() => { localStorage.removeItem('sk_journal'); setItems([]); }}>🗑 CLEAR</button></div>);
-};
-const StatsBar = () => {
-    const [text, setText] = useState('Balance: tap refresh');
-    const loadStats = useCallback(async () => { try {
-        const b = await api_base.api?.send({ balance: 1 });
-        const j = JSON.parse(localStorage.getItem('sk_journal') || '[]');
-        setText(b?.balance ? `💰 ${b.balance.currency} ${Number(b.balance.balance).toFixed(2)} | 📓 Trades logged: ${j.length}` : 'Login to see balance');
-    } catch { setText('Login to see balance'); } }, []);
-    useEffect(() => { loadStats(); }, [loadStats]);
-    return (<div style={{ margin: '12px 16px 0 16px', padding: 14, borderRadius: 12, background: '#0f172a', color: '#fff', display: 'flex', justifyContent: 'space-between' }}>
-        <b>{text}</b><button onClick={loadStats} style={{ background: '#00c853', border: 0, borderRadius: 999, padding: '4px 12px', fontWeight: 900, cursor: 'pointer' }}>Refresh</button></div>);
 };
 const HedgingTool = () => {
     const [symbol, setSymbol] = useState('R_100'); const [pair, setPair] = useState('5,4');
@@ -670,7 +659,7 @@ const AppWrapper = observer(() => {
         <div className='main'><div className={classNames('main__container', { 'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop })}><div>
         {!isDesktop && left_tab_shadow && <span className='tabs-shadow tabs-shadow--left' />}
         <Tabs active_index={active_tab} className='main__tabs' onTabItemClick={handleTabChange} top>
-            <div label={<><DashboardIcon /><Localize i18n_default_text='Dashboard' /></>} id='id-dbot-dashboard'><><StatsBar /><Dashboard handleTabChange={handleTabChange} /></></div>
+            <div label={<><DashboardIcon /><Localize i18n_default_text='Dashboard' /></>} id='id-dbot-dashboard'><Dashboard handleTabChange={handleTabChange} /></div>
             <div label={<><FreeBotsIcon /><Localize i18n_default_text='Free Bots' /></>} id='id-free-bots'><div className='free-bots'><h2 className='free-bots__heading'><Localize i18n_default_text='Bots' /></h2>
                 <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', margin: '16px 0 24px', flexWrap: 'wrap' }}>
                     <button onClick={() => setBotType('free')} style={{ padding: '12px 28px', borderRadius: '999px', border: '1px solid #00c853', cursor: 'pointer', fontWeight: 900, background: bot_type === 'free' ? '#00c853' : 'transparent', color: bot_type === 'free' ? '#04150a' : '#00e676' }}>Free Bots</button>
