@@ -7,7 +7,9 @@ window.Blockly.Blocks.virtual_hook_settings = {
     },
     definition() {
         return {
-            message0: localize('set Virtual Hook Settings %1 No. of Virtual losses: %2 No. of Wins on Real Trades: %3'),
+            message0: localize(
+                'set Virtual Hook Settings %1 Real losses before Virtual: %2 Virtual wins before Real: %3'
+            ),
             args0: [
                 { type: 'input_dummy' },
                 { type: 'input_value', name: 'VIRTUAL_LOSSES', check: 'Number' },
@@ -19,7 +21,7 @@ window.Blockly.Blocks.virtual_hook_settings = {
             colourTertiary: window.Blockly.Colours.Special3.colourTertiary,
             previousStatement: null,
             nextStatement: null,
-            tooltip: localize('Wait for virtual losses before real trade'),
+            tooltip: localize('After real losses, trade virtual until virtual wins'),
             category: window.Blockly.Categories.Virtual_Hook,
         };
     },
@@ -29,14 +31,14 @@ window.Blockly.Blocks.virtual_hook_settings = {
     meta() {
         return {
             display_name: localize('Virtual Hook Settings'),
-            description: localize('Set virtual losses and real wins.'),
+            description: localize('Set real losses before virtual and virtual wins before real.'),
         };
     },
 };
 
 window.Blockly.JavaScript.javascriptGenerator.forBlock.virtual_hook_settings = block => {
     const gen = window.Blockly.JavaScript.javascriptGenerator;
-    const losses = gen.valueToCode(block, 'VIRTUAL_LOSSES', gen.ORDER_ATOMIC) || '3';
+    const losses = gen.valueToCode(block, 'VIRTUAL_LOSSES', gen.ORDER_ATOMIC) || '2';
     const wins = gen.valueToCode(block, 'REAL_WINS', gen.ORDER_ATOMIC) || '1';
     return `Bot.setVirtualHook(${losses}, ${wins});\n`;
 };
