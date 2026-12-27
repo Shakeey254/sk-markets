@@ -1,3 +1,4 @@
+import AnalysisTool from '../analysis-tool/analysis-tool';
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
