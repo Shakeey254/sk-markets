@@ -29,32 +29,32 @@ const getMiscInterface = tradeEngine => {
             window.__virtual_hook_enabled = !!enabled;
             if (!tradeEngine.virtual_hook) {
                 tradeEngine.virtual_hook = {
-                    target_losses: 3,
+                    target_losses: 2,
                     target_wins: 1,
-                    virtual_loss_count: 0,
-                    real_win_count: 0,
-                    mode: 'virtual',
+                    real_loss_count: 0,
+                    virtual_win_count: 0,
+                    mode: 'real',
                 };
             }
             if (enabled && !was_enabled) {
-                tradeEngine.virtual_hook.mode = 'virtual';
-                tradeEngine.virtual_hook.virtual_loss_count = 0;
-                tradeEngine.virtual_hook.real_win_count = 0;
+                tradeEngine.virtual_hook.mode = 'real';
+                tradeEngine.virtual_hook.real_loss_count = 0;
+                tradeEngine.virtual_hook.virtual_win_count = 0;
             }
             window.__virtual_hook = tradeEngine.virtual_hook;
         },
-        setVirtualHook: (virtual_losses, real_wins) => {
+        setVirtualHook: (losses_before_virtual, virtual_wins_before_real) => {
             if (!tradeEngine.virtual_hook) {
                 tradeEngine.virtual_hook = {
-                    target_losses: Number(virtual_losses) || 3,
-                    target_wins: Number(real_wins) || 1,
-                    virtual_loss_count: 0,
-                    real_win_count: 0,
-                    mode: 'virtual',
+                    target_losses: Number(losses_before_virtual) || 2,
+                    target_wins: Number(virtual_wins_before_real) || 1,
+                    real_loss_count: 0,
+                    virtual_win_count: 0,
+                    mode: 'real',
                 };
             } else {
-                tradeEngine.virtual_hook.target_losses = Number(virtual_losses) || 3;
-                tradeEngine.virtual_hook.target_wins = Number(real_wins) || 1;
+                tradeEngine.virtual_hook.target_losses = Number(losses_before_virtual) || 2;
+                tradeEngine.virtual_hook.target_wins = Number(virtual_wins_before_real) || 1;
             }
             window.__virtual_hook = tradeEngine.virtual_hook;
         },
