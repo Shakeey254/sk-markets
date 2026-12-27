@@ -16,12 +16,29 @@ export default Engine =>
                     }
 
                     this.setContractFlags(contract);
-
                     this.data.contract = contract;
-
                     broadcastContract({ accountID: api_base.account_info.loginid, ...contract });
 
                     if (this.isSold) {
+                        if (
+                            this.virtual_hook_enabled &&
+                            this.virtual_hook?.mode === 'real' &&
+                            this.virtual_hook_last_contract !== contract.contract_id
+                        ) {
+                            this.virtual_hook_last_contract = contract.contract_id;
+                            const hook = this.virtual_hook;
+                            if (Number(contract.profit) > 0) {
+                                hook.real_win_count += 1;
+                                if (hook.real_win_count >= hook.target_wins) {
+                                    hook.mode = 'virtual';
+                                    hook.real_win_count = 0;
+                                    hook.virtual_loss_count = 0;
+                                }
+                            } else {
+                                hook.real_win_count = 0;
+                            }
+                            window.__virtual_hook = hook;
+                        }
                         this.contractId = '';
                         clearTimeout(this.transaction_recovery_timeout);
                         this.updateTotals(contract);
@@ -30,11 +47,9 @@ export default Engine =>
                             data: contract.transaction_ids.sell,
                             contract,
                         });
-
                         if (this.afterPromise) {
                             this.afterPromise();
                         }
-
                         this.store.dispatch(sell());
                     } else {
                         this.store.dispatch(openContractReceived());
@@ -52,7 +67,6 @@ export default Engine =>
 
         setContractFlags(contract) {
             const { is_expired, is_valid_to_sell, is_sold, entry_tick } = contract;
-
             this.isSold = Boolean(is_sold);
             this.isSellAvailable = !this.isSold && Boolean(is_valid_to_sell);
             this.isExpired = Boolean(is_expired);
