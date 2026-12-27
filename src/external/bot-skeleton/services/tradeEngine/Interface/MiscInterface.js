@@ -25,7 +25,14 @@ const getMiscInterface = tradeEngine => {
         },
         getTotalRuns: () => tradeEngine.getTotalRuns(),
         getBalance: type => tradeEngine.getBalance(type),
-        getTotalProfit: toString => tradeEngine.getTotalProfit(toString, tradeEngine.tradeOptions.currency),
+        getTotalProfit: toString => tradeEngine.getTotalProfit(toString, tradeEngine.tradeOptions.currency),    setVirtualHookEnabled(enabled) {
+        this.tradeEngine.virtual_hook_enabled = !!enabled;
+        window.__virtual_hook_enabled = !!enabled;
+    }
+    setVirtualHookSettings(settings) {
+        this.tradeEngine.virtual_hook_settings = settings;
+        window.__virtual_hook_settings = settings;
+    }
     };
 };
 
