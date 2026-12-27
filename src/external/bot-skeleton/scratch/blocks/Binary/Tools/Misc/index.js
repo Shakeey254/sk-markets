@@ -10,5 +10,5 @@ import './total_profit';
 import './total_runs';
 import './useless_block';
 import './console';
-import './virtual_hook_settings';
-import './virtual_hook_enabler';
+import '../Miscellaneous/virtual_hook_settings';
+import '../Miscellaneous/virtual_hook_enabler';
