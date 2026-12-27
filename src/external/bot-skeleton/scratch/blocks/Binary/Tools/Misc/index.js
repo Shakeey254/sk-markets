@@ -3,6 +3,7 @@ import './barrier_offset';
 import './block_holder';
 import './loader';
 import './notify';
+import './custom_notify';
 import './notify_telegram';
 import './custom_notify';
 import './total_profit';
