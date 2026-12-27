@@ -68,9 +68,9 @@ const TradingHubIcon = () => <Icon d='M12 12h.01M5 7h.01M19 7h.01M5 17h.01M19 17
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
 const AnalysisTool = lazy(() => import('../analysis-tool/analysis-tool'));
-const box: React.CSSProperties = { maxWidth: 560, margin: '24px auto', padding: 20, borderRadius: 16, background: '#0f172a', color: '#fff' };
+const box: React.CSSProperties = { maxWidth: 560, margin: '24px auto', padding: 20, borderRadius: 16, background: '#0f172a', color: '#fff', maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' };
 const inp: React.CSSProperties = { width: '100%', padding: 12, margin: '6px 0 14px', borderRadius: 10, border: '1px solid #334155', background: '#020617', color: '#fff' };
-const btn: React.CSSProperties = { width: '100%', padding: 14, border: 0, borderRadius: 12, background: '#00c853', color: '#04150a', fontWeight: 900, cursor: 'pointer' };
+const btn: React.CSSProperties = { width: '100%', padding: 14, border: 0, borderRadius: 12, background: '#00c853', color: '#04150a', fontWeight: 900, cursor: 'pointer', position: 'sticky', bottom: 0 };
 
 async function buyContract(symbol: string, contract_type: string, stake: number, ticks: number, barrier?: string) {
     const req: any = { proposal: 1, amount: stake, basis: 'stake', contract_type, currency: 'USD', duration: ticks, duration_unit: 't', symbol };
@@ -209,10 +209,11 @@ const QuickBot = () => {
         {recType !== 'same' && needBarrier(recType) && <><label>Recovery Prediction</label><select style={inp} value={recBarrier} onChange={e => setRecBarrier(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></>}
         {!!digits.length && <p>Last digits: {digits.join(' ')}</p>}
         <p>Session Profit: <b style={{ color: profit >= 0 ? '#00e676' : '#ff5252' }}>${profit.toFixed(2)}</b></p>
+        <p>{status}</p>
         {!running
             ? <button style={btn} onClick={run}>▶ RUN BOT</button>
             : <button style={{ ...btn, background: '#ff1744', color: '#fff' }} onClick={() => { stopRef.current = true; setStatus('Stopping...'); }}>■ STOP BOT</button>}
-        <p>{status}</p></div>);
+    </div>);
 };
 
 const HedgingTool = () => {
@@ -232,7 +233,8 @@ const HedgingTool = () => {
         <label>Stake per leg (USD)</label><input style={inp} type='number' step='0.01' value={stake} onChange={e => setStake(e.target.value)} />
         <label>Duration (ticks)</label><input style={inp} type='number' value={ticks} onChange={e => setTicks(e.target.value)} />
         <p>Total stake: ${(Number(stake || 0) * 2).toFixed(2)}</p>
-        <button style={btn} onClick={run}>EXECUTE HEDGE</button>{status && <p>{status}</p>}</div>);
+        {status && <p>{status}</p>}
+        <button style={btn} onClick={run}>EXECUTE HEDGE</button></div>);
 };
 
 const AppWrapper = observer(() => {
@@ -245,7 +247,8 @@ const AppWrapper = observer(() => {
     const { is_open } = quick_strategy;
     const { cancel_button_text, ok_button_text, title, message, dismissable, is_closed_on_cancel } = dialog_options as { [key: string]: string };
     const { clear } = summary_card;
-    const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
+    const { DASHBOARD } = DBOT_TABS;
+    const BOT_BUILDER_TAB = 2;
     const init_render = React.useRef(true);
     const hash = ['dashboard','free_bots','bot_builder','quick_bot','analysis_tool','bulk_trading','hedging_tool','trading_hub','manual_trader','signals','chart','copy_trading','tutorials'];
     const { isDesktop } = useDevice(); const location = useLocation(); const navigate = useNavigate();
@@ -273,7 +276,7 @@ const AppWrapper = observer(() => {
     }, [isWelcomeVisible]);
     React.useEffect(() => { if (connectionStatus !== CONNECTION_STATUS.OPENED && document.getElementById('db-animation__stop-button')) { clear(); stopBot(); api_base.setIsRunning(false); setWebSocketState(false); } }, [clear, connectionStatus, setWebSocketState, stopBot]);
     React.useEffect(() => { let poll: ReturnType<typeof setTimeout> | null = null;
-        if (active_tab === BOT_BUILDER) requestAnimationFrame(() => { disableUrlParameterApplication(); setupTradeTypeChangeListener();
+        if (active_tab === BOT_BUILDER_TAB) requestAnimationFrame(() => { disableUrlParameterApplication(); setupTradeTypeChangeListener();
             const run = () => checkAndShowTradeTypeModal(() => enableUrlParameterApplication(), () => {});
             if (!blockly_store.is_loading) setTimeout(run, 500);
             else { let n = 0; const check = () => { if (!blockly_store.is_loading) run(); else if (n++ < 10) poll = setTimeout(check, 500); }; check(); } });
@@ -283,9 +286,9 @@ const AppWrapper = observer(() => {
         else navigate(`${window.location.search}#${hash[active_tab] || hash[0]}`);
         if (active_tour !== '') setActiveTour('');
         const mainElement = document.querySelector('.main__container');
-        if (active_tab === DBOT_TABS.TUTORIAL && !isDesktop) { document.body.style.overflow = 'hidden'; mainElement?.classList.add('no-scroll'); }
+        if (active_tab === 12 && !isDesktop) { document.body.style.overflow = 'hidden'; mainElement?.classList.add('no-scroll'); }
         else { document.body.style.overflow = ''; mainElement?.classList.remove('no-scroll'); } }, [active_tab]);
-    React.useEffect(() => { const t = setTimeout(() => { if (active_tab === BOT_BUILDER && Blockly?.derivWorkspace?.trashcan) {
+    React.useEffect(() => { const t = setTimeout(() => { if (active_tab === BOT_BUILDER_TAB && Blockly?.derivWorkspace?.trashcan) {
         const y = window.innerHeight - 250;
         const x = is_drawer_open ? (isDbotRTL() ? 380 : window.innerWidth - 460) : (isDbotRTL() ? 20 : window.innerWidth - 100);
         Blockly.derivWorkspace.trashcan.setTrashcanPosition(x, y); } }, 100); return () => clearTimeout(t); }, [active_tab, is_drawer_open]);
@@ -302,12 +305,12 @@ const AppWrapper = observer(() => {
     const handleBotClick = useCallback(async (bot: TBot) => { try {
         const workspace = window.Blockly?.derivWorkspace; if (!workspace) return alert('Workspace not ready. Please try again.');
         await load({ block_string: bot.xmlContent, file_name: bot.title, workspace, from: save_types.GOOGLE_DRIVE, show_snackbar: true, drop_event: null, strategy_id: null, showIncompatibleStrategyDialog: () => Promise.resolve(false) });
-        setActiveTab(DBOT_TABS.BOT_BUILDER); onEntered?.(); } catch { alert('Failed to load bot. Please try again.'); } }, [setActiveTab, onEntered]);
+        setActiveTab(BOT_BUILDER_TAB); onEntered?.(); } catch { alert('Failed to load bot. Please try again.'); } }, [setActiveTab, onEntered]);
     const handleBulkTradingBotClick = useCallback(async () => { try {
         const r = await fetch(`${BOT_ASSET_PATH}${BULK_TRADING_BOT_FILE}`); if (!r.ok) return alert('Bulk Trading Bot file not found.');
         const workspace = window.Blockly?.derivWorkspace; if (!workspace) return alert('Workspace not ready. Please try again.');
         await load({ block_string: await r.text(), file_name: 'BULK_TRADING_APOLLO_DIGITS', workspace, from: save_types.LOCAL, show_snackbar: true, drop_event: null, strategy_id: null, showIncompatibleStrategyDialog: () => Promise.resolve(false) });
-        setActiveTab(DBOT_TABS.BOT_BUILDER); onEntered?.(); } catch { alert('Failed to load Bulk Trading Bot.'); } }, [setActiveTab, onEntered]);
+        setActiveTab(BOT_BUILDER_TAB); onEntered?.(); } catch { alert('Failed to load Bulk Trading Bot.'); } }, [setActiveTab, onEntered]);
     const updateEntry = (id: number, patch: Partial<TCopyEntry>) => setCopyEntries(p => p.map(e => e.id === id ? { ...e, ...patch } : e));
     const handleAddToken = () => setCopyEntries(p => [...p, { id: nextIdRef.current++, token: '', label: '', active: false, status: null }]);
     const handleRemoveEntry = async (entry: TCopyEntry) => { if (entry.active) { try { await api_base.api?.send({ copy_stop: entry.token.trim() }); } catch {} } setCopyEntries(p => p.filter(e => e.id !== entry.id)); };
@@ -371,8 +374,8 @@ const AppWrapper = observer(() => {
         </Tabs>
         {!isDesktop && right_tab_shadow && <span className='tabs-shadow tabs-shadow--right' />}
     </div></div></div>
-    <DesktopWrapper><div className='main__run-strategy-wrapper'><RunStrategy /><RunPanel /></div><ChartModal /><TradingViewModal /></DesktopWrapper>
-    <MobileWrapper>{!is_open && <RunPanel />}</MobileWrapper>
+    <DesktopWrapper>{active_tab === BOT_BUILDER_TAB && <div className='main__run-strategy-wrapper'><RunStrategy /><RunPanel /></div>}<ChartModal /><TradingViewModal /></DesktopWrapper>
+    <MobileWrapper>{!is_open && active_tab === BOT_BUILDER_TAB && <RunPanel />}</MobileWrapper>
     <Dialog cancel_button_text={cancel_button_text || localize('Cancel')} className='dc-dialog__wrapper--fixed' confirm_button_text={ok_button_text || localize('Ok')} has_close_icon is_mobile_full_width={false} is_visible={is_dialog_open} onCancel={onCancelButtonClick} onClose={onCloseDialog} onConfirm={onOkButtonClick || onCloseDialog} portal_element_id='modal_root' title={title} login={handleLoginGeneration} dismissable={dismissable} is_closed_on_cancel={is_closed_on_cancel}>{message}</Dialog>
     {(() => { const p = getTradeTypeModalProps(); return <TradeTypeConfirmationModal is_visible={p.is_visible} trade_type_display_name={p.trade_type_display_name} current_trade_type={p.current_trade_type} current_trade_type_display_name={p.current_trade_type_display_name} onConfirm={p.onConfirm} onCancel={p.onCancel} />; })()}
     </React.Fragment>);
