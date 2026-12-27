@@ -10,7 +10,6 @@ export default Engine =>
             const subscription = api_base.api.onMessage().subscribe(({ data }) => {
                 if (data.msg_type === 'proposal_open_contract') {
                     const contract = data.proposal_open_contract;
-
                     if (!contract || !this.expectedContractId(contract?.contract_id)) {
                         return;
                     }
@@ -27,18 +26,19 @@ export default Engine =>
                         ) {
                             this.virtual_hook_last_contract = contract.contract_id;
                             const hook = this.virtual_hook;
-                            if (Number(contract.profit) > 0) {
-                                hook.real_win_count += 1;
-                                if (hook.real_win_count >= hook.target_wins) {
+                            if (Number(contract.profit) < 0) {
+                                hook.real_loss_count = (hook.real_loss_count || 0) + 1;
+                                if (hook.real_loss_count >= hook.target_losses) {
                                     hook.mode = 'virtual';
-                                    hook.real_win_count = 0;
-                                    hook.virtual_loss_count = 0;
+                                    hook.real_loss_count = 0;
+                                    hook.virtual_win_count = 0;
                                 }
                             } else {
-                                hook.real_win_count = 0;
+                                hook.real_loss_count = 0;
                             }
                             window.__virtual_hook = hook;
                         }
+
                         this.contractId = '';
                         clearTimeout(this.transaction_recovery_timeout);
                         this.updateTotals(contract);
