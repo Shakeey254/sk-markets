@@ -18,6 +18,7 @@ window.Blockly.Categories = {
     Tick_Analysis: 'technical_analysis',
     Candle: 'candle',
     Miscellaneous: 'miscellaneous',
+    Virtual_Hook: 'virtual_hook',
     Loop: 'loops',
 };
 window.Blockly.OUTPUT_SHAPE_HEXAGONAL = 1;
