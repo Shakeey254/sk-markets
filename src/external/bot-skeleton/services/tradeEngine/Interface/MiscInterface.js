@@ -25,14 +25,36 @@ const getMiscInterface = tradeEngine => {
         },
         getTotalRuns: () => tradeEngine.getTotalRuns(),
         getBalance: type => tradeEngine.getBalance(type),
-        getTotalProfit: toString => tradeEngine.getTotalProfit(toString, tradeEngine.tradeOptions.currency),    setVirtualHookEnabled(enabled) {
-        this.tradeEngine.virtual_hook_enabled = !!enabled;
-        window.__virtual_hook_enabled = !!enabled;
-    }
-    setVirtualHookSettings(settings) {
-        this.tradeEngine.virtual_hook_settings = settings;
-        window.__virtual_hook_settings = settings;
-    }
+        getTotalProfit: toString => tradeEngine.getTotalProfit(toString, tradeEngine.tradeOptions.currency),
+        setVirtualHookEnabled: enabled => {
+            tradeEngine.virtual_hook_enabled = !!enabled;
+            window.__virtual_hook_enabled = !!enabled;
+            if (!tradeEngine.virtual_hook) {
+                tradeEngine.virtual_hook = {
+                    target_losses: 3,
+                    target_wins: 1,
+                    virtual_loss_count: 0,
+                    real_win_count: 0,
+                    mode: 'virtual',
+                };
+            }
+            if (enabled) {
+                tradeEngine.virtual_hook.mode = 'virtual';
+                tradeEngine.virtual_hook.virtual_loss_count = 0;
+                tradeEngine.virtual_hook.real_win_count = 0;
+            }
+            window.__virtual_hook = tradeEngine.virtual_hook;
+        },
+        setVirtualHook: (virtual_losses, real_wins) => {
+            tradeEngine.virtual_hook = {
+                target_losses: Number(virtual_losses) || 3,
+                target_wins: Number(real_wins) || 1,
+                virtual_loss_count: 0,
+                real_win_count: 0,
+                mode: 'virtual',
+            };
+            window.__virtual_hook = tradeEngine.virtual_hook;
+        },
     };
 };
 
