@@ -332,11 +332,12 @@ const AppWrapper = observer(() => {
     const handleLoginGeneration = async () => { const url = await generateOAuthURL(); if (url) window.location.replace(url); };
     if (isWelcomeVisible) return <WelcomeScreen onContinue={() => setIsWelcomeVisible(false)} />;
     const shownGroups = bot_type === 'free' ? botGroups : premiumBotGroups;
-    return (<React.Fragment><div className='main'><div className={classNames('main__container', { 'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop })}><div>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center', padding: '6px 10px', position: 'sticky', top: 0, zIndex: 999, background: '#000' }}>
-            <button onClick={() => setShowSocials(!showSocials)} style={{ padding: '6px 14px', borderRadius: 999, background: '#00c853', color: '#04150a', border: 0, fontWeight: 900, cursor: 'pointer' }}>Socials ▾</button>
-            {showSocials && SOCIAL_LINKS.map(s => <a key={s.label} href={s.href} target='_blank' rel='noreferrer' style={{ padding: '6px 12px', borderRadius: 999, background: '#111827', color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: 700 }}>{s.label}</a>)}
+    return (<React.Fragment>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center', position: 'fixed', top: 6, left: '50%', transform: 'translateX(-50%)', zIndex: 10000 }}>
+            <button onClick={() => setShowSocials(!showSocials)} style={{ padding: '6px 14px', borderRadius: 999, background: '#00c853', color: '#04150a', border: 0, fontWeight: 900, cursor: 'pointer', position: 'relative', zIndex: 10000 }}>Socials ▾</button>
+            {showSocials && SOCIAL_LINKS.map(s => <a key={s.label} href={s.href} target='_blank' rel='noreferrer' style={{ padding: '6px 12px', borderRadius: 999, background: '#111827', color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: 700, position: 'relative', zIndex: 10000 }}>{s.label}</a>)}
         </div>
+        <div className='main'><div className={classNames('main__container', { 'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop })}><div>
         {!isDesktop && left_tab_shadow && <span className='tabs-shadow tabs-shadow--left' />}
         <Tabs active_index={active_tab} className='main__tabs' onTabItemClick={handleTabChange} top>
             <div label={<><DashboardIcon /><Localize i18n_default_text='Dashboard' /></>} id='id-dbot-dashboard'><Dashboard handleTabChange={handleTabChange} /></div>
