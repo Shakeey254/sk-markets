@@ -161,7 +161,23 @@ export const ToolboxItems = () =>
             <Category id='purchase_conditions' name={localize('Purchase conditions')}>
                 <Block type='before_purchase' />
                 <Block type='purchase' />
-            </Category>
+            </Category>                 <Category name={localize('Virtual Hook')} id='virtual_hook'>
+                    <Block type='virtual_hook_settings'>
+                        <Value name='VIRTUAL_LOSSES'>
+                            <Shadow type='math_number'>
+                                <Field name='NUM'>3</Field>
+                            </Shadow>
+                        </Value>
+                        <Value name='REAL_WINS'>
+                            <Shadow type='math_number'>
+                                <Field name='NUM'>1</Field>
+                            </Shadow>
+                        </Value>
+                    </Block>
+                    <Block type='virtual_hook_enabler'>
+                        <Field name='VH_STATE'>enable</Field>
+                    </Block>
+                </Category>
             <Category id='sell_conditions' name={localize('Sell conditions (optional)')}>
                 <Block type='during_purchase' />
                 <Block type='sell_at_market' />
