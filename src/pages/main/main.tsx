@@ -189,7 +189,7 @@ const QuickBot = () => {
             </>}
         </div>
     );
-    return (<div style={{ ...box, maxWidth: 760 }}><h2>⚡ Quick Bot</h2>
+    return (<div style={box}><h2>⚡ Quick Bot</h2>
         <h3>Trade Parameters</h3>
         <label>Market</label><select style={inp} value={symbol} onChange={e => setSymbol(e.target.value)}>{MARKETS.map(m => <option key={m[0]} value={m[0]}>{m[1]}</option>)}</select>
         <label>Contract Type</label><select style={inp} value={type} onChange={e => setType(e.target.value)}>
@@ -256,6 +256,7 @@ const AppWrapper = observer(() => {
     const [left_tab_shadow, setLeftTabShadow] = useState(false); const [right_tab_shadow, setRightTabShadow] = useState(false);
     const [botGroups, setBotGroups] = useState<TBotGroup[]>([]); const [premiumBotGroups, setPremiumBotGroups] = useState<TBotGroup[]>([]);
     const [bot_type, setBotType] = useState<'free' | 'premium'>('free'); const [isWelcomeVisible, setIsWelcomeVisible] = useState(true);
+    const [showSocials, setShowSocials] = useState(false);
     type TCopyEntry = { id: number; token: string; label: string; active: boolean; status: { type: 'success' | 'error' | 'info'; message: string } | null };
     const [copyEntries, setCopyEntries] = useState<TCopyEntry[]>([{ id: 1, token: '', label: '', active: false, status: null }]);
     const nextIdRef = React.useRef(2); const [tradeTypeModalState, setTradeTypeModalState] = useState(getModalState());
@@ -332,8 +333,9 @@ const AppWrapper = observer(() => {
     if (isWelcomeVisible) return <WelcomeScreen onContinue={() => setIsWelcomeVisible(false)} />;
     const shownGroups = bot_type === 'free' ? botGroups : premiumBotGroups;
     return (<React.Fragment><div className='main'><div className={classNames('main__container', { 'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop })}><div>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '6px 10px', flexWrap: 'wrap', position: 'sticky', top: 0, zIndex: 999, background: '#000' }}>
-            {SOCIAL_LINKS.map(s => <a key={s.label} href={s.href} target='_blank' rel='noreferrer' style={{ padding: '6px 12px', borderRadius: 999, background: '#111827', color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: 700 }}>{s.label}</a>)}
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center', padding: '6px 10px', position: 'sticky', top: 0, zIndex: 999, background: '#000' }}>
+            <button onClick={() => setShowSocials(!showSocials)} style={{ padding: '6px 14px', borderRadius: 999, background: '#00c853', color: '#04150a', border: 0, fontWeight: 900, cursor: 'pointer' }}>Socials ▾</button>
+            {showSocials && SOCIAL_LINKS.map(s => <a key={s.label} href={s.href} target='_blank' rel='noreferrer' style={{ padding: '6px 12px', borderRadius: 999, background: '#111827', color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: 700 }}>{s.label}</a>)}
         </div>
         {!isDesktop && left_tab_shadow && <span className='tabs-shadow tabs-shadow--left' />}
         <Tabs active_index={active_tab} className='main__tabs' onTabItemClick={handleTabChange} top>
@@ -375,7 +377,7 @@ const AppWrapper = observer(() => {
         </Tabs>
         {!isDesktop && right_tab_shadow && <span className='tabs-shadow tabs-shadow--right' />}
     </div></div></div>
-    <DesktopWrapper><div className='main__run-strategy-wrapper'><RunStrategy /><RunPanel /></div><ChartModal /><TradingViewModal /></DesktopWrapper>
+    <DesktopWrapper><div className='main__run-strategy-wrapper' style={{ top: '110px' }}><RunStrategy /><RunPanel /></div><ChartModal /><TradingViewModal /></DesktopWrapper>
     <MobileWrapper>{!is_open && <RunPanel />}</MobileWrapper>
     <Dialog cancel_button_text={cancel_button_text || localize('Cancel')} className='dc-dialog__wrapper--fixed' confirm_button_text={ok_button_text || localize('Ok')} has_close_icon is_mobile_full_width={false} is_visible={is_dialog_open} onCancel={onCancelButtonClick} onClose={onCloseDialog} onConfirm={onOkButtonClick || onCloseDialog} portal_element_id='modal_root' title={title} login={handleLoginGeneration} dismissable={dismissable} is_closed_on_cancel={is_closed_on_cancel}>{message}</Dialog>
     {(() => { const p = getTradeTypeModalProps(); return <TradeTypeConfirmationModal is_visible={p.is_visible} trade_type_display_name={p.trade_type_display_name} current_trade_type={p.current_trade_type} current_trade_type_display_name={p.current_trade_type_display_name} onConfirm={p.onConfirm} onCancel={p.onCancel} />; })()}
