@@ -68,9 +68,9 @@ const TradingHubIcon = () => <Icon d='M12 12h.01M5 7h.01M19 7h.01M5 17h.01M19 17
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
 const AnalysisTool = lazy(() => import('../analysis-tool/analysis-tool'));
-const box: React.CSSProperties = { maxWidth: 560, margin: '24px auto', padding: 20, borderRadius: 16, background: '#0f172a', color: '#fff', maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' };
+const box: React.CSSProperties = { maxWidth: 760, margin: '24px 440px 24px 24px', padding: 20, borderRadius: 16, background: '#0f172a', color: '#fff', maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' };
 const inp: React.CSSProperties = { width: '100%', padding: 12, margin: '6px 0 14px', borderRadius: 10, border: '1px solid #334155', background: '#020617', color: '#fff' };
-const btn: React.CSSProperties = { width: '100%', padding: 14, border: 0, borderRadius: 12, background: '#00c853', color: '#04150a', fontWeight: 900, cursor: 'pointer', position: 'sticky', bottom: 0 };
+const btn: React.CSSProperties = { width: '100%', padding: 14, border: 0, borderRadius: 12, background: '#00c853', color: '#04150a', fontWeight: 900, cursor: 'pointer', position: 'sticky', bottom: 0, zIndex: 999 };
 
 async function buyContract(symbol: string, contract_type: string, stake: number, ticks: number, barrier?: string) {
     const req: any = { proposal: 1, amount: stake, basis: 'stake', contract_type, currency: 'USD', duration: ticks, duration_unit: 't', symbol };
@@ -115,8 +115,9 @@ const QuickBot = () => {
     const needBarrier = (t: string) => ['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'].includes(t);
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
     const getDigits = async (count: number) => {
-        const t = await api_base.api?.send({ ticks: symbol });
-        if (t?.tick?.pip_size) pipRef.current = Math.max(0, Math.round(-Math.log10(t.tick.pip_size)));
+        const a = await api_base.api?.send({ active_symbols: 'brief' });
+        const sym = a?.active_symbols?.find((s: any) => s.symbol === symbol);
+        if (sym?.pip) pipRef.current = Math.max(0, Math.round(-Math.log10(sym.pip)));
         const h = await api_base.api?.send({ ticks_history: symbol, count, end: 'latest', style: 'ticks' });
         if (h?.error) throw new Error(h.error.message);
         const ds = (h.history.prices as number[]).map(p => Number(p.toFixed(pipRef.current).slice(-1)));
@@ -331,7 +332,7 @@ const AppWrapper = observer(() => {
     if (isWelcomeVisible) return <WelcomeScreen onContinue={() => setIsWelcomeVisible(false)} />;
     const shownGroups = bot_type === 'free' ? botGroups : premiumBotGroups;
     return (<React.Fragment><div className='main'><div className={classNames('main__container', { 'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop })}><div>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '6px 10px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '6px 10px', flexWrap: 'wrap', position: 'sticky', top: 0, zIndex: 999, background: '#000' }}>
             {SOCIAL_LINKS.map(s => <a key={s.label} href={s.href} target='_blank' rel='noreferrer' style={{ padding: '6px 12px', borderRadius: 999, background: '#111827', color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: 700 }}>{s.label}</a>)}
         </div>
         {!isDesktop && left_tab_shadow && <span className='tabs-shadow tabs-shadow--left' />}
@@ -374,8 +375,8 @@ const AppWrapper = observer(() => {
         </Tabs>
         {!isDesktop && right_tab_shadow && <span className='tabs-shadow tabs-shadow--right' />}
     </div></div></div>
-    <DesktopWrapper>{active_tab === BOT_BUILDER_TAB && <div className='main__run-strategy-wrapper'><RunStrategy /><RunPanel /></div>}<ChartModal /><TradingViewModal /></DesktopWrapper>
-    <MobileWrapper>{!is_open && active_tab === BOT_BUILDER_TAB && <RunPanel />}</MobileWrapper>
+    <DesktopWrapper><div className='main__run-strategy-wrapper'><RunStrategy /><RunPanel /></div><ChartModal /><TradingViewModal /></DesktopWrapper>
+    <MobileWrapper>{!is_open && <RunPanel />}</MobileWrapper>
     <Dialog cancel_button_text={cancel_button_text || localize('Cancel')} className='dc-dialog__wrapper--fixed' confirm_button_text={ok_button_text || localize('Ok')} has_close_icon is_mobile_full_width={false} is_visible={is_dialog_open} onCancel={onCancelButtonClick} onClose={onCloseDialog} onConfirm={onOkButtonClick || onCloseDialog} portal_element_id='modal_root' title={title} login={handleLoginGeneration} dismissable={dismissable} is_closed_on_cancel={is_closed_on_cancel}>{message}</Dialog>
     {(() => { const p = getTradeTypeModalProps(); return <TradeTypeConfirmationModal is_visible={p.is_visible} trade_type_display_name={p.trade_type_display_name} current_trade_type={p.current_trade_type} current_trade_type_display_name={p.current_trade_type_display_name} onConfirm={p.onConfirm} onCancel={p.onCancel} />; })()}
     </React.Fragment>);
