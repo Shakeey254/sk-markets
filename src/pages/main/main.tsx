@@ -71,34 +71,150 @@ const AnalysisTool = lazy(() => import('../analysis-tool/analysis-tool'));
 const box: React.CSSProperties = { maxWidth: 560, margin: '24px auto', padding: 20, borderRadius: 16, background: '#0f172a', color: '#fff' };
 const inp: React.CSSProperties = { width: '100%', padding: 12, margin: '6px 0 14px', borderRadius: 10, border: '1px solid #334155', background: '#020617', color: '#fff' };
 const btn: React.CSSProperties = { width: '100%', padding: 14, border: 0, borderRadius: 12, background: '#00c853', color: '#04150a', fontWeight: 900, cursor: 'pointer' };
+
 async function buyContract(symbol: string, contract_type: string, stake: number, ticks: number, barrier?: string) {
     const req: any = { proposal: 1, amount: stake, basis: 'stake', contract_type, currency: 'USD', duration: ticks, duration_unit: 't', symbol };
     if (barrier !== undefined) req.barrier = barrier;
     const p = await api_base.api?.send(req);
     if (p?.error) throw new Error(p.error.message);
+    if (!p?.proposal?.id) throw new Error('No proposal. Login / reconnect first.');
     const b = await api_base.api?.send({ buy: p.proposal.id, price: p.proposal.ask_price });
     if (b?.error) throw new Error(b.error.message);
     return b.buy;
 }
+
 const QuickBot = () => {
-    const [symbol, setSymbol] = useState('R_100'); const [type, setType] = useState('DIGITOVER');
-    const [barrier, setBarrier] = useState('5'); const [stake, setStake] = useState('0.35');
-    const [ticks, setTicks] = useState('5'); const [status, setStatus] = useState('');
-    const needBarrier = ['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'].includes(type);
-    const run = async () => { setStatus('Buying...'); try {
-        const b = await buyContract(symbol, type, Number(stake), Number(ticks), needBarrier ? barrier : undefined);
-        setStatus(`✅ Bought ${b.contract_id} payout ${b.payout}`);
-    } catch (e: any) { setStatus(`❌ ${e?.message || 'Failed. Login first.'}`); } };
-    return (<div style={box}><h2>⚡ Quick Bot</h2>
+    const [symbol, setSymbol] = useState('R_100');
+    const [type, setType] = useState('DIGITOVER');
+    const [barrier, setBarrier] = useState('5');
+    const [stake, setStake] = useState('0.35');
+    const [tp, setTp] = useState('5');
+    const [sl, setSl] = useState('10');
+    const [martingale, setMartingale] = useState('2');
+    const [ticks, setTicks] = useState('5');
+    const [initMode, setInitMode] = useState('percentage');
+    const [initPattern, setInitPattern] = useState('0,1,2');
+    const [initDigit, setInitDigit] = useState('5');
+    const [initOp, setInitOp] = useState('<');
+    const [initPct, setInitPct] = useState('10');
+    const [initTicks, setInitTicks] = useState('100');
+    const [recMode, setRecMode] = useState('percentage');
+    const [recPattern, setRecPattern] = useState('9,8,7');
+    const [recDigit, setRecDigit] = useState('5');
+    const [recOp, setRecOp] = useState('>');
+    const [recPct, setRecPct] = useState('10');
+    const [recTicks, setRecTicks] = useState('100');
+    const [recType, setRecType] = useState('same');
+    const [recBarrier, setRecBarrier] = useState('5');
+    const [running, setRunning] = useState(false);
+    const [status, setStatus] = useState('Stopped');
+    const [profit, setProfit] = useState(0);
+    const [digits, setDigits] = useState<number[]>([]);
+    const stopRef = React.useRef(false);
+    const pipRef = React.useRef(2);
+    const needBarrier = (t: string) => ['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'].includes(t);
+    const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const getDigits = async (count: number) => {
+        const t = await api_base.api?.send({ ticks: symbol });
+        if (t?.tick?.pip_size) pipRef.current = Math.max(0, Math.round(-Math.log10(t.tick.pip_size)));
+        const h = await api_base.api?.send({ ticks_history: symbol, count, end: 'latest', style: 'ticks' });
+        if (h?.error) throw new Error(h.error.message);
+        const ds = (h.history.prices as number[]).map(p => Number(p.toFixed(pipRef.current).slice(-1)));
+        setDigits(ds.slice(-20));
+        return ds;
+    };
+    const conditionMet = (ds: number[], mode: string, pattern: string, digit: string, op: string, pct: string) => {
+        if (mode === 'none') return true;
+        if (mode === 'pattern') {
+            const pat = pattern.split(/[,\s]+/).filter(Boolean).map(Number);
+            if (!pat.length || ds.length < pat.length) return false;
+            return pat.every((d, i) => ds[ds.length - pat.length + i] === d);
+        }
+        const p = (ds.filter(x => x === Number(digit)).length / ds.length) * 100;
+        return op === '<' ? p < Number(pct) : op === '>' ? p > Number(pct) : Math.abs(p - Number(pct)) < 0.01;
+    };
+    const waitResult = async (contract_id: number) => {
+        while (!stopRef.current) {
+            const r = await api_base.api?.send({ proposal_open_contract: 1, contract_id });
+            const c = r?.proposal_open_contract;
+            if (c?.is_sold) return Number(c.profit || 0);
+            await sleep(1000);
+        }
+        return 0;
+    };
+    const run = async () => {
+        stopRef.current = false; setRunning(true); setProfit(0);
+        let total = 0, currentStake = Number(stake), recovery = false;
+        try {
+            while (!stopRef.current) {
+                if (total >= Number(tp)) { setStatus(`🎯 Take Profit hit: $${total.toFixed(2)}`); break; }
+                if (total <= -Math.abs(Number(sl))) { setStatus(`🛑 Stop Loss hit: $${total.toFixed(2)}`); break; }
+                const count = Number(recovery ? recTicks : initTicks) || 100;
+                setStatus(recovery ? '🔎 Waiting recovery condition...' : '🔎 Waiting initial condition...');
+                const ds = await getDigits(Math.max(count, 20));
+                const ok = recovery
+                    ? conditionMet(ds.slice(-count), recMode, recPattern, recDigit, recOp, recPct)
+                    : conditionMet(ds.slice(-count), initMode, initPattern, initDigit, initOp, initPct);
+                if (!ok) { await sleep(1000); continue; }
+                const useType = recovery && recType !== 'same' ? recType : type;
+                const useBarrier = recovery && recType !== 'same' ? recBarrier : barrier;
+                setStatus(`Buying ${useType} stake $${currentStake.toFixed(2)}...`);
+                const b = await buyContract(symbol, useType, Number(currentStake.toFixed(2)), Number(ticks), needBarrier(useType) ? useBarrier : undefined);
+                setStatus(`⏳ Contract ${b.contract_id} running...`);
+                const p = await waitResult(b.contract_id);
+                total += p; setProfit(total);
+                if (p > 0) { recovery = false; currentStake = Number(stake); setStatus(`✅ Win +$${p.toFixed(2)} | Total $${total.toFixed(2)}`); }
+                else { recovery = true; currentStake = currentStake * Number(martingale || 1); setStatus(`❌ Loss $${p.toFixed(2)} | Next stake $${currentStake.toFixed(2)}`); }
+                await sleep(500);
+            }
+        } catch (e: any) { setStatus(`❌ ${e?.message || 'Failed. Login first.'}`); }
+        setRunning(false);
+    };
+    const Analysis = ({ title, mode, setMode, pattern, setPattern, digit, setDigit, op, setOp, pct, setPct, count, setCount }: any) => (
+        <div style={{ border: '1px solid #334155', borderRadius: 12, padding: 14, marginBottom: 14 }}>
+            <h3>{title}</h3>
+            <label>Analysis Type</label>
+            <select style={inp} value={mode} onChange={e => setMode(e.target.value)}>
+                <option value='none'>No Analysis (buy immediately)</option>
+                <option value='pattern'>Pattern Analysis</option>
+                <option value='percentage'>Percentage Analysis</option>
+            </select>
+            {mode === 'pattern' && <><label>Last Digits Pattern (e.g. 0,1,2)</label><input style={inp} value={pattern} onChange={e => setPattern(e.target.value)} /></>}
+            {mode === 'percentage' && <>
+                <label>Digit</label><select style={inp} value={digit} onChange={e => setDigit(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select>
+                <label>Condition</label><select style={inp} value={op} onChange={e => setOp(e.target.value)}><option value='<'>Less than</option><option value='>'>Greater than</option><option value='='>Equal to</option></select>
+                <label>Percentage %</label><input style={inp} type='number' value={pct} onChange={e => setPct(e.target.value)} />
+                <label>Analyze Last Ticks</label><input style={inp} type='number' value={count} onChange={e => setCount(e.target.value)} />
+            </>}
+        </div>
+    );
+    return (<div style={{ ...box, maxWidth: 760 }}><h2>⚡ Quick Bot</h2>
+        <h3>Trade Parameters</h3>
         <label>Market</label><select style={inp} value={symbol} onChange={e => setSymbol(e.target.value)}>{MARKETS.map(m => <option key={m[0]} value={m[0]}>{m[1]}</option>)}</select>
-        <label>Contract</label><select style={inp} value={type} onChange={e => setType(e.target.value)}>
+        <label>Contract Type</label><select style={inp} value={type} onChange={e => setType(e.target.value)}>
             <option value='DIGITOVER'>Over</option><option value='DIGITUNDER'>Under</option><option value='DIGITEVEN'>Even</option>
             <option value='DIGITODD'>Odd</option><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select>
-        {needBarrier && <><label>Prediction</label><select style={inp} value={barrier} onChange={e => setBarrier(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></>}
+        {needBarrier(type) && <><label>Prediction</label><select style={inp} value={barrier} onChange={e => setBarrier(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></>}
+        <h3>Bot Parameters</h3>
         <label>Stake (USD)</label><input style={inp} type='number' step='0.01' value={stake} onChange={e => setStake(e.target.value)} />
+        <label>Take Profit (USD)</label><input style={inp} type='number' step='0.01' value={tp} onChange={e => setTp(e.target.value)} />
+        <label>Stop Loss (USD)</label><input style={inp} type='number' step='0.01' value={sl} onChange={e => setSl(e.target.value)} />
+        <label>Martingale Multiplier</label><input style={inp} type='number' step='0.1' value={martingale} onChange={e => setMartingale(e.target.value)} />
         <label>Duration (ticks)</label><input style={inp} type='number' value={ticks} onChange={e => setTicks(e.target.value)} />
-        <button style={btn} onClick={run}>BUY</button>{status && <p>{status}</p>}</div>);
+        <Analysis title='Initial Purchase' mode={initMode} setMode={setInitMode} pattern={initPattern} setPattern={setInitPattern} digit={initDigit} setDigit={setInitDigit} op={initOp} setOp={setInitOp} pct={initPct} setPct={setInitPct} count={initTicks} setCount={setInitTicks} />
+        <Analysis title='Recovery Purchase' mode={recMode} setMode={setRecMode} pattern={recPattern} setPattern={setRecPattern} digit={recDigit} setDigit={setRecDigit} op={recOp} setOp={setRecOp} pct={recPct} setPct={setRecPct} count={recTicks} setCount={setRecTicks} />
+        <label>Recovery Contract</label><select style={inp} value={recType} onChange={e => setRecType(e.target.value)}>
+            <option value='same'>Same as Initial</option><option value='DIGITOVER'>Over</option><option value='DIGITUNDER'>Under</option>
+            <option value='DIGITEVEN'>Even</option><option value='DIGITODD'>Odd</option><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select>
+        {recType !== 'same' && needBarrier(recType) && <><label>Recovery Prediction</label><select style={inp} value={recBarrier} onChange={e => setRecBarrier(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></>}
+        {!!digits.length && <p>Last digits: {digits.join(' ')}</p>}
+        <p>Session Profit: <b style={{ color: profit >= 0 ? '#00e676' : '#ff5252' }}>${profit.toFixed(2)}</b></p>
+        {!running
+            ? <button style={btn} onClick={run}>▶ RUN BOT</button>
+            : <button style={{ ...btn, background: '#ff1744', color: '#fff' }} onClick={() => { stopRef.current = true; setStatus('Stopping...'); }}>■ STOP BOT</button>}
+        <p>{status}</p></div>);
 };
+
 const HedgingTool = () => {
     const [symbol, setSymbol] = useState('R_100'); const [pair, setPair] = useState('5,4');
     const [stake, setStake] = useState('1'); const [ticks, setTicks] = useState('5'); const [status, setStatus] = useState('');
@@ -118,6 +234,7 @@ const HedgingTool = () => {
         <p>Total stake: ${(Number(stake || 0) * 2).toFixed(2)}</p>
         <button style={btn} onClick={run}>EXECUTE HEDGE</button>{status && <p>{status}</p>}</div>);
 };
+
 const AppWrapper = observer(() => {
     const { connectionStatus } = useApiBase();
     const { dashboard, load_modal, run_panel, quick_strategy, summary_card, blockly_store } = useStore();
@@ -135,7 +252,6 @@ const AppWrapper = observer(() => {
     const [left_tab_shadow, setLeftTabShadow] = useState(false); const [right_tab_shadow, setRightTabShadow] = useState(false);
     const [botGroups, setBotGroups] = useState<TBotGroup[]>([]); const [premiumBotGroups, setPremiumBotGroups] = useState<TBotGroup[]>([]);
     const [bot_type, setBotType] = useState<'free' | 'premium'>('free'); const [isWelcomeVisible, setIsWelcomeVisible] = useState(true);
-    const [showSocials, setShowSocials] = useState(false);
     type TCopyEntry = { id: number; token: string; label: string; active: boolean; status: { type: 'success' | 'error' | 'info'; message: string } | null };
     const [copyEntries, setCopyEntries] = useState<TCopyEntry[]>([{ id: 1, token: '', label: '', active: false, status: null }]);
     const nextIdRef = React.useRef(2); const [tradeTypeModalState, setTradeTypeModalState] = useState(getModalState());
@@ -211,12 +327,9 @@ const AppWrapper = observer(() => {
     const handleLoginGeneration = async () => { const url = await generateOAuthURL(); if (url) window.location.replace(url); };
     if (isWelcomeVisible) return <WelcomeScreen onContinue={() => setIsWelcomeVisible(false)} />;
     const shownGroups = bot_type === 'free' ? botGroups : premiumBotGroups;
-    return (<React.Fragment><div className='main'><div className={classNames('main__container', { 'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop })}><div style={{ position: 'relative' }}>
-        <div style={{ position: 'absolute', right: 8, top: 6, zIndex: 20 }}>
-            <button onClick={() => setShowSocials(v => !v)} style={{ padding: '8px 16px', borderRadius: 999, border: 0, background: '#00c853', color: '#04150a', fontWeight: 900, cursor: 'pointer' }}>Socials {showSocials ? '▲' : '▼'}</button>
-            {showSocials && (<div style={{ position: 'absolute', right: 0, top: 42, display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 14, background: '#0f172a', boxShadow: '0 10px 30px #0008', minWidth: 150 }}>
-                {SOCIAL_LINKS.map((s, i) => (<a key={s.label} href={s.href} target='_blank' rel='noreferrer' style={{ padding: '10px 12px', borderRadius: 10, background: ['#25D366','#229ED9','#FF0000','#222'][i], color: '#fff', textDecoration: 'none', fontWeight: 800 }}>{['✆ WhatsApp','✈ Telegram','▶ YouTube','♪ TikTok'][i]}</a>))}
-            </div>)}
+    return (<React.Fragment><div className='main'><div className={classNames('main__container', { 'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop })}><div>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '6px 10px', flexWrap: 'wrap' }}>
+            {SOCIAL_LINKS.map(s => <a key={s.label} href={s.href} target='_blank' rel='noreferrer' style={{ padding: '6px 12px', borderRadius: 999, background: '#111827', color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: 700 }}>{s.label}</a>)}
         </div>
         {!isDesktop && left_tab_shadow && <span className='tabs-shadow tabs-shadow--left' />}
         <Tabs active_index={active_tab} className='main__tabs' onTabItemClick={handleTabChange} top>
