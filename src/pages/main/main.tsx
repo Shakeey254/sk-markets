@@ -74,7 +74,7 @@ const SignalsIcon = () => <Icon d='M4 7h16M4 12h16M4 17h16' />;
 const TradingHubIcon = () => <Icon d='M12 12h.01M5 7h.01M19 7h.01M5 17h.01M19 17h.01' />;
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
-const box: React.CSSProperties = { width: 'min(760px, calc(100vw - 32px))', margin: '16px', padding: 20, borderRadius: 16, background: '#0f172a', color: '#fff', maxHeight: 'calc(100vh - 180px)', overflowY: 'auto', boxSizing: 'border-box' };
+const box: React.CSSProperties = { width: 'min(760px, calc(100vw - 32px))', margin: '16px auto', padding: 20, borderRadius: 16, background: '#0f172a', color: '#fff', maxHeight: 'calc(100vh - 180px)', overflowY: 'auto', boxSizing: 'border-box' };
 const inp: React.CSSProperties = { width: '100%', padding: 12, margin: '6px 0 14px', borderRadius: 10, border: '1px solid #334155', background: '#020617', color: '#fff', boxSizing: 'border-box' };
 const btn: React.CSSProperties = { width: '100%', padding: 14, border: 0, borderRadius: 12, background: '#00c853', color: '#04150a', fontWeight: 900, cursor: 'pointer', position: 'sticky', bottom: 0, zIndex: 999 };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -290,28 +290,72 @@ const BulkTrader = () => {
 
 const DigitAnalysis = () => {
     const [symbol, setSymbol] = useState('R_100'); const [count, setCount] = useState('1000');
-    const [digits, setDigits] = useState<number[]>([]); const [status, setStatus] = useState(''); const [auto, setAuto] = useState(true);
+    const [digits, setDigits] = useState<number[]>([]); const [status, setStatus] = useState('');
+    const [auto, setAuto] = useState(true); const [mode, setMode] = useState('evenodd');
     const loadDigits = useCallback(async () => { try { setDigits(await getDigits(symbol, Number(count))); setStatus(`🔴 LIVE ${new Date().toLocaleTimeString()}`); }
         catch (e: any) { setStatus(`❌ ${e?.message || 'Failed'}`); } }, [symbol, count]);
     useEffect(() => { loadDigits(); }, [loadDigits]);
-    useEffect(() => { if (!auto) return; const t = setInterval(loadDigits, 1000); return () => clearInterval(t); }, [auto, loadDigits]);
+    useEffect(() => {
+        if (!auto) return;
+        const ws = new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=1089');
+        ws.onopen = () => ws.send(JSON.stringify({ ticks: symbol, subscribe: 1 }));
+        ws.onmessage = e => {
+            const d = JSON.parse(e.data);
+            if (d.msg_type !== 'tick' || !d.tick) return;
+            const digit = Number(Number(d.tick.quote).toFixed(d.tick.pip_size ?? 2).slice(-1));
+            setDigits(prev => [...prev, digit].slice(-Number(count)));
+            setStatus(`🔴 LIVE ${new Date().toLocaleTimeString()} | ${d.tick.quote}`);
+        };
+        ws.onerror = () => setStatus('❌ Live stream error');
+        return () => ws.close();
+    }, [auto, symbol, count]);
     const pct = (fn: (d: number) => boolean) => digits.length ? (digits.filter(fn).length / digits.length) * 100 : 0;
     const digitPct = [0,1,2,3,4,5,6,7,8,9].map(d => pct(x => x === d));
-    const max = Math.max(...digitPct); const min = Math.min(...digitPct);
-    return (<div style={box}><h2>📊 Analysis Tool</h2>
+    const hot = digitPct.indexOf(Math.max(...digitPct)); const cold = digitPct.indexOf(Math.min(...digitPct));
+    const last = digits[digits.length - 1];
+    let streak = 0;
+    for (let i = digits.length - 1; i >= 0; i--) { if ((digits[i] % 2 === 0) === (last % 2 === 0)) streak++; else break; }
+    const color = (d: number) => mode === 'evenodd' ? (d % 2 === 0 ? '#2563eb' : '#f59e0b')
+        : mode === 'overunder' ? (d > 4 ? '#00c853' : '#ff5252')
+        : d === cold ? '#00c853' : d === hot ? '#ff1744' : '#334155';
+    const signal = mode === 'evenodd'
+        ? pct(d => d%2===0) >= pct(d => d%2===1) ? `Even ${pct(d => d%2===0).toFixed(1)}%` : `Odd ${pct(d => d%2===1).toFixed(1)}%`
+        : mode === 'overunder'
+        ? pct(d => d>2) >= pct(d => d<7) ? `Over 2 ${pct(d => d>2).toFixed(1)}%` : `Under 7 ${pct(d => d<7).toFixed(1)}%`
+        : `Differs ${cold} ${(100-digitPct[cold]).toFixed(1)}% | Matches ${hot} ${digitPct[hot].toFixed(1)}%`;
+    return (<div style={{ ...box, margin: '16px auto' }}><h2>📊 Analysis Tool</h2>
+        <p>{status} | Ticks: {digits.length} | Last digit: <b>{last ?? '-'}</b></p>
         <MarketSelect value={symbol} set={setSymbol} />
         <label>Last ticks</label><select style={inp} value={count} onChange={e => setCount(e.target.value)}><option>100</option><option>500</option><option>1000</option><option>2000</option></select>
-        <label><input type='checkbox' checked={auto} onChange={e => setAuto(e.target.checked)} /> 🔴 Live (1s)</label><p>{status}</p>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, margin: '16px 0' }}>
-            {digitPct.map((p,d) => (<div key={d} style={{ width: 64, height: 64, borderRadius: '50%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                border: `3px solid ${p === max ? '#00e676' : p === min ? '#ff5252' : '#334155'}`, background: digits[digits.length-1] === d ? '#00c853' : '#020617', color: '#fff' }}>
-                <b style={{ fontSize: 20 }}>{d}</b><span style={{ fontSize: 11 }}>{p.toFixed(1)}%</span></div>))}
+        <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+            {[['evenodd','Even/Odd'],['overunder','Over/Under'],['matchdiffer','Match/Differ']].map(([v,l]) => (
+                <button key={v} onClick={() => setMode(v)} style={{ flex: 1, padding: 12, borderRadius: 999, border: 0, cursor: 'pointer', fontWeight: 900, background: mode === v ? '#00c853' : '#1e293b', color: mode === v ? '#04150a' : '#fff' }}>{l}</button>))}
         </div>
-        <p>Even: {pct(d => d%2===0).toFixed(1)}% | Odd: {pct(d => d%2===1).toFixed(1)}%</p>
-        <p>Over 5: {pct(d => d>5).toFixed(1)}% | Under 4: {pct(d => d<4).toFixed(1)}%</p>
-        <p>Over 2: {pct(d => d>2).toFixed(1)}% | Under 7: {pct(d => d<7).toFixed(1)}%</p>
-        <p>Last digits: {digits.slice(-20).join(' ')}</p>
-        <button style={btn} onClick={loadDigits}>🔄 REFRESH</button></div>);
+        <div style={{ padding: 14, borderRadius: 12, background: '#052e16', border: '1px solid #00c853', textAlign: 'center', marginBottom: 16 }}>
+            <small>SIGNAL</small><h3 style={{ margin: '4px 0' }}>{signal}</h3>
+            <span>🔥 Hot {hot} {digitPct[hot]?.toFixed(1)}% | ❄️ Cold {cold} {digitPct[cold]?.toFixed(1)}% | Streak {streak} {last % 2 === 0 ? 'Even' : 'Odd'}</span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 180, marginBottom: 8 }}>
+            {digitPct.map((p,d) => (
+                <div key={d} style={{ flex: 1, textAlign: 'center' }}>
+                    <div style={{ fontSize: 16, height: 20, color: '#00e676' }}>{last === d ? '▼' : ''}</div>
+                    <div style={{ fontSize: 11 }}>{p.toFixed(1)}%</div>
+                    <div style={{ height: Math.max(8, p * 8), background: color(d), borderRadius: '8px 8px 0 0', border: last === d ? '3px solid #fff' : '3px solid transparent', boxSizing: 'border-box', transition: 'height .3s' }} />
+                    <b>{d}</b>
+                </div>))}
+        </div>
+        <p>Even {pct(d => d%2===0).toFixed(1)}% | Odd {pct(d => d%2===1).toFixed(1)}%</p>
+        <p>Over 1 {pct(d => d>1).toFixed(1)}% | Under 8 {pct(d => d<8).toFixed(1)}%</p>
+        <p>Over 2 {pct(d => d>2).toFixed(1)}% | Under 7 {pct(d => d<7).toFixed(1)}%</p>
+        <p>Over 3 {pct(d => d>3).toFixed(1)}% | Under 6 {pct(d => d<6).toFixed(1)}%</p>
+        <p>Over 5 {pct(d => d>5).toFixed(1)}% | Under 4 {pct(d => d<4).toFixed(1)}%</p>
+        <h3>Last 30 digits</h3>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
+            {digits.slice(-30).map((d,i,arr) => (
+                <span key={i} style={{ width: 30, height: 30, borderRadius: '50%', background: color(d), display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, border: i === arr.length - 1 ? '2px solid #fff' : '2px solid transparent' }}>{d}</span>))}
+        </div>
+        <label><input type='checkbox' checked={auto} onChange={e => setAuto(e.target.checked)} /> 🔴 Live</label>
+        <button style={{ ...btn, marginTop: 12 }} onClick={loadDigits}>🔄 REFRESH</button></div>);
 };
 
 async function scanMarkets() {
