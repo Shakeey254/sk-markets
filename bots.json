@@ -1,0 +1,9 @@
+[
+  {
+    "name": "My First Bot",
+    "description": "Automated Deriv trading bot.",
+    "file": "/bots/sample_bot.xml",
+    "thumbnail": "/bot-images/sample_bot.png",
+    "category": "Free Bots"
+  }
+]
