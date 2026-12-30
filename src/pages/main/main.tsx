@@ -922,77 +922,6 @@ return(<React.Fragment>
 <div style={{display:'flex',gap:'10px',justifyContent:'center',margin:'16px 0 24px',flexWrap:'wrap'}}>
 <button onClick={()=>setBotType('free')} style={{padding:'12px 28px',borderRadius:'999px',border:'1px solid #00c853',cursor:'pointer',fontWeight:900,background:bot_type==='free'?'#00c853':'transparent',color:bot_type==='free'?'#04150a':'#00e676'}}>Free Bots</button>
 <button onClick={()=>setBotType('premium')} style={{padding:'12px 28px',borderRadius:'999px',border:'1px solid #f5c518',cursor:'pointer',fontWeight:900,background:bot_type==='premium'?'#f5c518':'transparent',color:bot_type==='premium'?'#1a1400':'#f5c518'}}>Premium Bots</button></div>
-{window.location.pathname === '/admin' && !adminToken ? (
-    <div style={{ maxWidth: 360, margin: '16px auto', textAlign: 'center' }}>
-        <input
-            style={inp}
-            placeholder='Admin email'
-            value={adminEmail}
-            onChange={e => setAdminEmail(e.target.value)}
-        />
-        <input
-            style={inp}
-            type='password'
-            placeholder='Admin password'
-            value={adminPass}
-            onChange={e => setAdminPass(e.target.value)}
-        />
-        <button
-            style={{ ...btn, position: 'static' }}
-            onClick={adminLogin}
-        >
-            🔐 Admin Login
-        </button>
-    </div>
-) : null}
-
-{adminToken && (
-    <div style={{ textAlign: 'center' }}>
-        <label style={{
-            display: 'inline-block',
-            margin: '16px 6px',
-            padding: '12px 24px',
-            borderRadius: 999,
-            background: '#00c853',
-            color: '#04150a',
-            fontWeight: 900,
-            cursor: 'pointer'
-        }}>
-            ⬆ Upload Bot XML for All Users
-            <input
-                type='file'
-                accept='.xml'
-                multiple
-                hidden
-                onChange={uploadBot}
-            />
-        </label>
-
-        <button
-            onClick={adminLogout}
-            style={{
-                padding: '12px 20px',
-                borderRadius: 999,
-                border: 0,
-                background: '#ff1744',
-                color: '#fff',
-                fontWeight: 900,
-                cursor: 'pointer'
-            }}
-        >
-            Logout
-        </button>
-    </div>
-)}
-
-{uploadStatus && (
-    <p style={{ textAlign: 'center' }}>{uploadStatus}</p>
-)}
-<div style={{textAlign:'center'}}>
-<label style={{display:'inline-block',margin:'16px 6px',padding:'12px 24px',borderRadius:999,background:'#00c853',color:'#04150a',fontWeight:900,cursor:'pointer'}}>
-⬆ Upload Bot XML for All Users<input type='file' accept='.xml' multiple hidden onChange={uploadBot}/></label>
-<button onClick={adminLogout} style={{padding:'12px 20px',borderRadius:999,border:0,background:'#ff1744',color:'#fff',fontWeight:900,cursor:'pointer'}}>Logout</button></div>)}
-{uploadStatus&&<p style={{textAlign:'center'}}>{uploadStatus}</p>}
 <div className='free-bots__content-wrapper'>
 {!!myBots.length&&(
 <div className='free-bots__group'><h3 className='free-bots__group-label'>Shared Bots</h3>
@@ -1000,7 +929,75 @@ return(<React.Fragment>
 <li className='free-bot' key={bot.filePath} onClick={()=>handleBotClick(bot)}>
 <div className='free-bot__details'><h3 className='free-bot__title'>{bot.title}</h3>
 <div className='free-bot__description'>Uploaded bot</div>
-{adminToken&&<button onClick={e=>{e.stopPropagation();deleteBot(bot);}} style={{marginTop:8,padding:'6px 14px',borderRadius:999,border:0,background:'#ff1744',color:'#fff',fontWeight:900,cursor:'pointer'}}>🗑 Delete</button>}
+<div label={<><FreeBotsIcon/><Localize i18n_default_text='Free Bots'/></>} id='id-free-bots'>
+    <div className='free-bots'>
+        <h2 className='free-bots__heading'>
+            <Localize i18n_default_text='Bots'/>
+        </h2>
+
+        <div style={{
+            display:'flex',
+            gap:'10px',
+            justifyContent:'center',
+            margin:'16px 0 24px',
+            flexWrap:'wrap'
+        }}>
+            <button
+                onClick={()=>setBotType('free')}
+                style={{
+                    padding:'12px 28px',
+                    borderRadius:'999px',
+                    border:'1px solid #00c853',
+                    cursor:'pointer',
+                    fontWeight:900,
+                    background:bot_type==='free'?'#00c853':'transparent',
+                    color:bot_type==='free'?'#04150a':'#00e676'
+                }}
+            >
+                Free Bots
+            </button>
+
+            <button
+                onClick={()=>setBotType('premium')}
+                style={{
+                    padding:'12px 28px',
+                    borderRadius:'999px',
+                    border:'1px solid #f5c518',
+                    cursor:'pointer',
+                    fontWeight:900,
+                    background:bot_type==='premium'?'#f5c518':'transparent',
+                    color:bot_type==='premium'?'#1a1400':'#f5c518'
+                }}
+            >
+                Premium Bots
+            </button>
+        </div>
+
+        <div className='free-bots__content-wrapper'>
+            {!!myBots.length&&(
+                <div className='free-bots__group'>
+                    <h3 className='free-bots__group-label'>Shared Bots</h3>
+
+                    <ul className='free-bots__content'>
+                        {myBots.map(bot=>(
+                            <li
+                                className='free-bot'
+                                key={bot.filePath}
+                                onClick={()=>handleBotClick(bot)}
+                            >
+                                <div className='free-bot__details'>
+                                    <h3 className='free-bot__title'>
+                                        {bot.title}
+                                    </h3>
+                                    <div className='free-bot__description'>
+                                        Uploaded bot
+                                    </div>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
 </div></li>))}</ul></div>)}
 {shownGroups.length?shownGroups.map(group=>(
 <div className='free-bots__group' key={group.label}><h3 className='free-bots__group-label'>{group.label}</h3>
