@@ -4,9 +4,11 @@
     position: relative;
     display: grid;
 
-    &--top {
-        grid-template-rows: auto 1fr;
-    }
+   &--top {
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+    height: 100%;
+}
 
     &--100vw {
         width: 100vw;
