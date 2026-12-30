@@ -263,14 +263,13 @@ let ws:WebSocket|undefined;
 let closed=false;
 let retry:ReturnType<typeof setTimeout>;
 let ping:ReturnType<typeof setInterval>;
+let marketRefresh:ReturnType<typeof setInterval>;
 
-const connect=async()=>{
-try{
-let symbols:string[]=[];
+const subscribed=new Set<string>();
+const subscriptionIds:Record<string,string>={};
+let activeMarkets=new Set<string>();
 
-if(view==='dcircles'){
-setStatus('🟡 Discovering Volatility markets...');
-
+const discoverMarkets=async()=>{
 const api=api_base.api;
 if(!api)throw new Error('Connect to Deriv first.');
 
@@ -278,7 +277,6 @@ const response:any=await api.send({
 active_symbols:'brief'
 });
 
-if(closed)return;
 if(response?.error)throw new Error(response.error.message);
 
 const list=
@@ -290,56 +288,132 @@ response?.result?.active_symbols||
 let discovered:[string,string][]=(Array.isArray(list)?list:[])
 .map((m:any)=>{
 const code=m.symbol||m.underlying_symbol;
-const name=m.display_name||m.underlying_symbol_name||m.market_display_name||'';
+const name=m.display_name||m.underlying_symbol_name||'';
 return [code,name] as [string,string];
 })
-.filter(([code,name])=>
-!!code&&/volatility/i.test(name)
-);
-
-// Fallback if Deriv's directory response cannot be interpreted.
-if(!discovered.length){
-discovered=MARKETS
-.filter(m=>/volatility/i.test(m[1]))
-.map(m=>[m[0],m[1]]);
-}
-
-if(closed)return;
+.filter(([code,name])=>code&&/volatility/i.test(name));
 
 if(!discovered.length){
-throw new Error('No Volatility markets available.');
+throw new Error('Could not refresh the Deriv market directory.');
 }
 
-setDcircleMarkets(discovered);
-symbols=discovered.map(m=>m[0]);
+return discovered;
+};
 
-}else{
-symbols=[symbol];
-}
+const subscribeMarket=(market:string)=>{
+if(!ws||ws.readyState!==WebSocket.OPEN)return;
+if(subscribed.has(market))return;
 
-if(closed)return;
+subscribed.add(market);
 
-setData({});
-setTickCount(0);
-
-ws=new WebSocket(
-'wss://api.derivws.com/trading/v1/options/ws/public'
-);
-
-ws.onopen=()=>{
-if(closed)return;
-
-setStatus('🟡 Loading market ticks...');
-
-symbols.forEach(s=>{
-ws?.send(JSON.stringify({
-ticks_history:s,
+ws.send(JSON.stringify({
+ticks_history:market,
 count:Number(count)||120,
 end:'latest',
 style:'ticks',
 subscribe:1
 }));
+};
+
+const syncMarkets=async(initial=false)=>{
+try{
+const discovered=await discoverMarkets();
+if(closed)return;
+
+const newMarkets=new Set(discovered.map(m=>m[0]));
+
+setDcircleMarkets(discovered);
+
+// Remove unavailable markets from the displayed data.
+setData(prev=>{
+const next={...prev};
+
+Object.keys(next).forEach(m=>{
+if(!newMarkets.has(m))delete next[m];
 });
+
+return next;
+});
+
+// Unsubscribe from markets no longer listed.
+activeMarkets.forEach(market=>{
+if(!newMarkets.has(market)){
+const id=subscriptionIds[market];
+
+if(id&&ws?.readyState===WebSocket.OPEN){
+ws.send(JSON.stringify({
+forget:id
+}));
+}
+
+delete subscriptionIds[market];
+subscribed.delete(market);
+}
+});
+
+// Subscribe to new markets.
+if(ws?.readyState===WebSocket.OPEN){
+newMarkets.forEach(market=>{
+if(!activeMarkets.has(market)){
+subscribeMarket(market);
+}
+});
+}
+
+activeMarkets=newMarkets;
+
+setStatus(
+`🟢 ${newMarkets.size} Volatility markets synchronized`
+);
+
+}catch(error:any){
+console.error('Market refresh error:',error);
+
+if(initial){
+const fallback:[string,string][] = MARKETS
+.filter(m=>/volatility/i.test(m[1]))
+.map(m=>[m[0],m[1]]);
+
+if(fallback.length){
+setDcircleMarkets(fallback);
+fallback.forEach(m=>activeMarkets.add(m[0]));
+}
+}
+
+if(!closed){
+setStatus('🟡 Market refresh delayed; retrying...');
+}
+}
+};
+
+const connect=()=>{
+if(closed)return;
+
+setStatus('🟡 Connecting to Deriv...');
+
+ws=new WebSocket(
+'wss://api.derivws.com/trading/v1/options/ws/public'
+);
+
+ws.onopen=async()=>{
+if(closed)return;
+
+setData({});
+setTickCount(0);
+subscribed.clear();
+
+setStatus('🟡 Synchronizing markets...');
+
+if(view==='dcircles'){
+await syncMarkets(true);
+
+marketRefresh=setInterval(()=>{
+syncMarkets(false);
+},300000);
+
+}else{
+subscribeMarket(symbol);
+}
 
 ping=setInterval(()=>{
 if(ws?.readyState===WebSocket.OPEN){
@@ -359,8 +433,12 @@ return;
 }
 
 if(d.msg_type==='history'&&d.history?.prices){
-const s=d.echo_req?.ticks_history;
-if(!s)return;
+const market=d.echo_req?.ticks_history;
+if(!market)return;
+
+if(d.subscription?.id){
+subscriptionIds[market]=d.subscription.id;
+}
 
 const prices=d.history.prices.map(Number);
 const pip=Number(d.pip_size)||0.01;
@@ -368,7 +446,7 @@ const decimals=Math.max(0,Math.round(-Math.log10(pip)));
 
 setData(prev=>({
 ...prev,
-[s]:{
+[market]:{
 price:prices[prices.length-1],
 prices,
 digits:prices.map((p:number)=>
@@ -381,17 +459,21 @@ return;
 }
 
 if(d.msg_type==='tick'&&d.tick){
-const s=d.tick.symbol;
+const market=d.tick.symbol;
 const quote=Number(d.tick.quote);
 const pip=Number(d.tick.pip_size)||0.01;
 const decimals=Math.max(0,Math.round(-Math.log10(pip)));
+
+if(d.subscription?.id){
+subscriptionIds[market]=d.subscription.id;
+}
 
 const digit=Number(
 quote.toFixed(decimals).replace(/\D/g,'').slice(-1)
 );
 
 setData(prev=>{
-const old=prev[s]||{
+const old=prev[market]||{
 price:quote,
 prices:[],
 digits:[]
@@ -399,7 +481,7 @@ digits:[]
 
 return{
 ...prev,
-[s]:{
+[market]:{
 price:quote,
 prices:[...old.prices,quote].slice(-(Number(count)||120)),
 digits:[...old.digits,digit].slice(-(Number(count)||120))
@@ -418,6 +500,8 @@ console.error('D-Circles processing error:',error);
 
 ws.onclose=()=>{
 clearInterval(ping);
+clearInterval(marketRefresh);
+
 if(!closed){
 setStatus('🟡 Reconnecting...');
 retry=setTimeout(connect,3000);
@@ -428,12 +512,6 @@ ws.onerror=()=>{
 setStatus('❌ WebSocket connection error');
 ws?.close();
 };
-
-}catch(error:any){
-if(!closed){
-setStatus('❌ '+(error?.message||'Connection failed'));
-}
-}
 };
 
 connect();
@@ -442,7 +520,11 @@ return()=>{
 closed=true;
 clearTimeout(retry);
 clearInterval(ping);
-ws?.close();
+clearInterval(marketRefresh);
+
+if(ws?.readyState===WebSocket.OPEN){
+ws.close();
+}
 };
 
 },[view,symbol,count]);
