@@ -281,14 +281,33 @@ active_symbols:'brief'
 if(closed)return;
 if(response?.error)throw new Error(response.error.message);
 
-const discovered:[string,string][]=(response?.active_symbols||[])
-.filter((m:any)=>
-m.symbol&&/^Volatility\b/i.test(m.display_name||'')
-)
-.map((m:any)=>[m.symbol,m.display_name]);
+const list=
+response?.active_symbols||
+response?.data?.active_symbols||
+response?.result?.active_symbols||
+[];
+
+let discovered:[string,string][]=(Array.isArray(list)?list:[])
+.map((m:any)=>{
+const code=m.symbol||m.underlying_symbol;
+const name=m.display_name||m.underlying_symbol_name||m.market_display_name||'';
+return [code,name] as [string,string];
+})
+.filter(([code,name])=>
+!!code&&/volatility/i.test(name)
+);
+
+// Fallback if Deriv's directory response cannot be interpreted.
+if(!discovered.length){
+discovered=MARKETS
+.filter(m=>/volatility/i.test(m[1]))
+.map(m=>[m[0],m[1]]);
+}
+
+if(closed)return;
 
 if(!discovered.length){
-console.log('D-Circles response:', response); console.log('Available MARKETS:', MARKETS);
+throw new Error('No Volatility markets available.');
 }
 
 setDcircleMarkets(discovered);
@@ -310,7 +329,7 @@ ws=new WebSocket(
 ws.onopen=()=>{
 if(closed)return;
 
-setStatus('🔴 LIVE');
+setStatus('🟡 Loading market ticks...');
 
 symbols.forEach(s=>{
 ws?.send(JSON.stringify({
@@ -334,7 +353,8 @@ try{
 const d=JSON.parse(e.data);
 
 if(d.error){
-setStatus(`❌ ${d.error.message}`);
+console.error('Deriv error:',d.error);
+setStatus('❌ '+d.error.message);
 return;
 }
 
@@ -342,25 +362,40 @@ if(d.msg_type==='history'&&d.history?.prices){
 const s=d.echo_req?.ticks_history;
 if(!s)return;
 
-const pip=d.pip_size??2;
-const prices=d.history.prices as number[];
+const prices=d.history.prices.map(Number);
+const pip=Number(d.pip_size)||0.01;
+const decimals=Math.max(0,Math.round(-Math.log10(pip)));
 
 setData(prev=>({
 ...prev,
 [s]:{
 price:prices[prices.length-1],
 prices,
-digits:prices.map(p=>Number(p.toFixed(pip).slice(-1)))
+digits:prices.map((p:number)=>
+Number(p.toFixed(decimals).replace(/\D/g,'').slice(-1))
+)
 }
 }));
+
+return;
 }
 
 if(d.msg_type==='tick'&&d.tick){
-const {symbol:s,quote,pip_size}=d.tick;
-const digit=Number(Number(quote).toFixed(pip_size??2).slice(-1));
+const s=d.tick.symbol;
+const quote=Number(d.tick.quote);
+const pip=Number(d.tick.pip_size)||0.01;
+const decimals=Math.max(0,Math.round(-Math.log10(pip)));
+
+const digit=Number(
+quote.toFixed(decimals).replace(/\D/g,'').slice(-1)
+);
 
 setData(prev=>{
-const old=prev[s]||{price:quote,prices:[],digits:[]};
+const old=prev[s]||{
+price:quote,
+prices:[],
+digits:[]
+};
 
 return{
 ...prev,
@@ -373,10 +408,11 @@ digits:[...old.digits,digit].slice(-(Number(count)||120))
 });
 
 setTickCount(c=>c+1);
-setStatus(`🔴 LIVE ${new Date().toLocaleTimeString()}`);
+setStatus('🔴 LIVE '+new Date().toLocaleTimeString());
 }
+
 }catch(error){
-console.error('D-Circles error:',error);
+console.error('D-Circles processing error:',error);
 }
 };
 
@@ -389,13 +425,13 @@ retry=setTimeout(connect,3000);
 };
 
 ws.onerror=()=>{
-setStatus('❌ WebSocket connection error.');
+setStatus('❌ WebSocket connection error');
 ws?.close();
 };
 
 }catch(error:any){
 if(!closed){
-setStatus(`❌ ${error?.message||'Connection failed'}`);
+setStatus('❌ '+(error?.message||'Connection failed'));
 }
 }
 };
