@@ -1,23 +1,17 @@
-```scss
 @use 'components/shared/styles/devices' as *;
 
 .dc-tabs {
     position: relative;
     display: grid;
     min-height: 0;
+    min-width: 0;
 
     &--top {
         grid-template-rows: auto minmax(0, 1fr);
         min-height: 0;
-        height: 100%;
-    }
-
-    &__content {
-        min-height: 0;
         min-width: 0;
-        overflow-y: auto;
-        overflow-x: hidden;
-        -webkit-overflow-scrolling: touch;
+        height: 100%;
+        overflow: hidden;
     }
 
     &--100vw {
@@ -29,6 +23,7 @@
         line-height: 38px;
         display: flex;
         position: relative;
+        min-width: 0;
 
         @include mobile-or-tablet-screen {
             justify-content: center;
@@ -84,6 +79,17 @@
         &--full-width {
             width: 100vw;
         }
+    }
+
+    &__content {
+        min-height: 0;
+        min-width: 0;
+        height: 100%;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior-y: contain;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
     }
 
     &__item {
@@ -180,4 +186,3 @@
         }
     }
 }
-```
