@@ -958,6 +958,49 @@ return(<React.Fragment>
         </button>
     </div>
 ) : null}
+
+{adminToken && (
+    <div style={{ textAlign: 'center' }}>
+        <label style={{
+            display: 'inline-block',
+            margin: '16px 6px',
+            padding: '12px 24px',
+            borderRadius: 999,
+            background: '#00c853',
+            color: '#04150a',
+            fontWeight: 900,
+            cursor: 'pointer'
+        }}>
+            ⬆ Upload Bot XML for All Users
+            <input
+                type='file'
+                accept='.xml'
+                multiple
+                hidden
+                onChange={uploadBot}
+            />
+        </label>
+
+        <button
+            onClick={adminLogout}
+            style={{
+                padding: '12px 20px',
+                borderRadius: 999,
+                border: 0,
+                background: '#ff1744',
+                color: '#fff',
+                fontWeight: 900,
+                cursor: 'pointer'
+            }}
+        >
+            Logout
+        </button>
+    </div>
+)}
+
+{uploadStatus && (
+    <p style={{ textAlign: 'center' }}>{uploadStatus}</p>
+)}
 <div style={{textAlign:'center'}}>
 <label style={{display:'inline-block',margin:'16px 6px',padding:'12px 24px',borderRadius:999,background:'#00c853',color:'#04150a',fontWeight:900,cursor:'pointer'}}>
 ⬆ Upload Bot XML for All Users<input type='file' accept='.xml' multiple hidden onChange={uploadBot}/></label>
