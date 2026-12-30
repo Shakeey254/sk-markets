@@ -676,7 +676,7 @@ return(<React.Fragment>
 <div label={<><BotBuilderIcon/><Localize i18n_default_text='Bot Builder'/></>} id='id-bot-builder'/>
 <div label={<><QuickBotIcon/><Localize i18n_default_text='Quick Bot'/></>} id='id-quick-bot'><QuickBot/></div>
 <div label={<><QuickBotIcon/><Localize i18n_default_text='Speedbot'/></>} id='id-speedbot'><SpeedBot/></div>
-<div label={<><AnalysisToolIcon/><Localize i18n_default_text='Analysis Tool'/></>} id='id-analysis-tool'><AnalysisTool/></div>
+<div label={<><AnalysisToolIcon/><Localize i18n_default_text='Analysis Tool'/></>} id='id-analysis-tool'><DigitAnalysis/></div>
 <div label={<><AnalysisToolIcon/><Localize i18n_default_text='AI Scanner'/></>} id='id-scanner'><EntryScanner/></div>
 <div label={<><QuickBotIcon/><Localize i18n_default_text='Pro AI'/></>} id='id-auto-trading'><AutoTrader/></div>
 <div label={<><BulkTradingIcon/><Localize i18n_default_text='Bulk Trading'/></>} id='id-bulk-trading'><BulkTrader/></div>
