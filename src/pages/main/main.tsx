@@ -929,8 +929,12 @@ return(<React.Fragment>
 <li className='free-bot' key={bot.filePath} onClick={()=>handleBotClick(bot)}>
 <div className='free-bot__details'><h3 className='free-bot__title'>{bot.title}</h3>
 <div className='free-bot__description'>Uploaded bot</div>
-<div label={<><FreeBotsIcon/><Localize i18n_default_text='Free Bots'/></>} id='id-free-bots'>
+<div
+    label={<><FreeBotsIcon/><Localize i18n_default_text='Free Bots'/></>}
+    id='id-free-bots'
+>
     <div className='free-bots'>
+
         <h2 className='free-bots__heading'>
             <Localize i18n_default_text='Bots'/>
         </h2>
@@ -974,9 +978,12 @@ return(<React.Fragment>
         </div>
 
         <div className='free-bots__content-wrapper'>
-            {!!myBots.length&&(
+
+            {!!myBots.length && (
                 <div className='free-bots__group'>
-                    <h3 className='free-bots__group-label'>Shared Bots</h3>
+                    <h3 className='free-bots__group-label'>
+                        Shared Bots
+                    </h3>
 
                     <ul className='free-bots__content'>
                         {myBots.map(bot=>(
@@ -989,6 +996,7 @@ return(<React.Fragment>
                                     <h3 className='free-bot__title'>
                                         {bot.title}
                                     </h3>
+
                                     <div className='free-bot__description'>
                                         Uploaded bot
                                     </div>
@@ -998,11 +1006,47 @@ return(<React.Fragment>
                     </ul>
                 </div>
             )}
-</div></li>))}</ul></div>)}
-{shownGroups.length?shownGroups.map(group=>(
-<div className='free-bots__group' key={group.label}><h3 className='free-bots__group-label'>{group.label}</h3>
-<ul className='free-bots__content'>{group.bots.map(bot=>(<li className='free-bot' key={bot.filePath} onClick={()=>handleBotClick(bot)}><div className='free-bot__details'><h3 className='free-bot__title'>{bot.title}</h3><div className='free-bot__description'><Localize i18n_default_text='Quick-load XML'/></div></div></li>))}</ul></div>
-)):<div className='free-bots__empty'>Loading bots…</div>}</div></div></div>
+
+            {shownGroups.length ? (
+                shownGroups.map(group=>(
+                    <div
+                        className='free-bots__group'
+                        key={group.label}
+                    >
+                        <h3 className='free-bots__group-label'>
+                            {group.label}
+                        </h3>
+
+                        <ul className='free-bots__content'>
+                            {group.bots.map(bot=>(
+                                <li
+                                    className='free-bot'
+                                    key={bot.filePath}
+                                    onClick={()=>handleBotClick(bot)}
+                                >
+                                    <div className='free-bot__details'>
+                                        <h3 className='free-bot__title'>
+                                            {bot.title}
+                                        </h3>
+
+                                        <div className='free-bot__description'>
+                                            <Localize i18n_default_text='Quick-load XML'/>
+                                        </div>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                ))
+            ) : (
+                <div className='free-bots__empty'>
+                    Loading bots…
+                </div>
+            )}
+
+        </div>
+    </div>
+</div>
 <div label={<><BotBuilderIcon/><Localize i18n_default_text='Bot Builder'/></>} id='id-bot-builder'/>
 <div label={<><QuickBotIcon/><Localize i18n_default_text='Quick Bot'/></>} id='id-quick-bot'><QuickBot/></div>
 <div label={<><QuickBotIcon/><Localize i18n_default_text='Speedbot'/></>} id='id-speedbot'><SpeedBot/></div>
