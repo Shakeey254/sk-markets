@@ -918,34 +918,14 @@ return(<React.Fragment>
 {!isDesktop&&left_tab_shadow&&<span className='tabs-shadow tabs-shadow--left'/>}
 <Tabs active_index={active_tab} className='main__tabs' onTabItemClick={handleTabChange} top>
 <div label={<><DashboardIcon/><Localize i18n_default_text='Dashboard'/></>} id='id-dbot-dashboard'><Dashboard handleTabChange={handleTabChange}/></div>
-<div label={<><FreeBotsIcon/><Localize i18n_default_text='Free Bots'/></>} id='id-free-bots'><div className='free-bots'><h2 className='free-bots__heading'><Localize i18n_default_text='Bots'/></h2>
-<div style={{display:'flex',gap:'10px',justifyContent:'center',margin:'16px 0 24px',flexWrap:'wrap'}}>
-<button onClick={()=>setBotType('free')} style={{padding:'12px 28px',borderRadius:'999px',border:'1px solid #00c853',cursor:'pointer',fontWeight:900,background:bot_type==='free'?'#00c853':'transparent',color:bot_type==='free'?'#04150a':'#00e676'}}>Free Bots</button>
-<button onClick={()=>setBotType('premium')} style={{padding:'12px 28px',borderRadius:'999px',border:'1px solid #f5c518',cursor:'pointer',fontWeight:900,background:bot_type==='premium'?'#f5c518':'transparent',color:bot_type==='premium'?'#1a1400':'#f5c518'}}>Premium Bots</button></div>
-<div className='free-bots__content-wrapper'>
-{!!myBots.length&&(
-<div className='free-bots__group'><h3 className='free-bots__group-label'>Shared Bots</h3>
-<ul className='free-bots__content'>{myBots.map(bot=>(
-<li className='free-bot' key={bot.filePath} onClick={()=>handleBotClick(bot)}>
-<div className='free-bot__details'><h3 className='free-bot__title'>{bot.title}</h3>
-<div className='free-bot__description'>Uploaded bot</div>
-<div
-    label={<><FreeBotsIcon/><Localize i18n_default_text='Free Bots'/></>}
-    id='id-free-bots'
->
+```tsx
+<div label={<><FreeBotsIcon/><Localize i18n_default_text='Free Bots'/></>} id='id-free-bots'>
     <div className='free-bots'>
-
         <h2 className='free-bots__heading'>
             <Localize i18n_default_text='Bots'/>
         </h2>
 
-        <div style={{
-            display:'flex',
-            gap:'10px',
-            justifyContent:'center',
-            margin:'16px 0 24px',
-            flexWrap:'wrap'
-        }}>
+        <div style={{display:'flex',gap:'10px',justifyContent:'center',margin:'16px 0 24px',flexWrap:'wrap'}}>
             <button
                 onClick={()=>setBotType('free')}
                 style={{
@@ -978,12 +958,9 @@ return(<React.Fragment>
         </div>
 
         <div className='free-bots__content-wrapper'>
-
             {!!myBots.length && (
                 <div className='free-bots__group'>
-                    <h3 className='free-bots__group-label'>
-                        Shared Bots
-                    </h3>
+                    <h3 className='free-bots__group-label'>Shared Bots</h3>
 
                     <ul className='free-bots__content'>
                         {myBots.map(bot=>(
@@ -996,7 +973,6 @@ return(<React.Fragment>
                                     <h3 className='free-bot__title'>
                                         {bot.title}
                                     </h3>
-
                                     <div className='free-bot__description'>
                                         Uploaded bot
                                     </div>
@@ -1009,13 +985,8 @@ return(<React.Fragment>
 
             {shownGroups.length ? (
                 shownGroups.map(group=>(
-                    <div
-                        className='free-bots__group'
-                        key={group.label}
-                    >
-                        <h3 className='free-bots__group-label'>
-                            {group.label}
-                        </h3>
+                    <div className='free-bots__group' key={group.label}>
+                        <h3 className='free-bots__group-label'>{group.label}</h3>
 
                         <ul className='free-bots__content'>
                             {group.bots.map(bot=>(
@@ -1028,7 +999,6 @@ return(<React.Fragment>
                                         <h3 className='free-bot__title'>
                                             {bot.title}
                                         </h3>
-
                                         <div className='free-bot__description'>
                                             <Localize i18n_default_text='Quick-load XML'/>
                                         </div>
@@ -1043,10 +1013,10 @@ return(<React.Fragment>
                     Loading bots…
                 </div>
             )}
-
         </div>
     </div>
 </div>
+```
 <div label={<><BotBuilderIcon/><Localize i18n_default_text='Bot Builder'/></>} id='id-bot-builder'/>
 <div label={<><QuickBotIcon/><Localize i18n_default_text='Quick Bot'/></>} id='id-quick-bot'><QuickBot/></div>
 <div label={<><QuickBotIcon/><Localize i18n_default_text='Speedbot'/></>} id='id-speedbot'><SpeedBot/></div>
