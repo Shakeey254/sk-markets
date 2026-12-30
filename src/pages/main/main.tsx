@@ -262,7 +262,7 @@ useEffect(()=>{
 const symbols=view==='dcircles'?dcircleMarkets.map(m=>m[0]):[symbol];
 let ws:WebSocket;let closed=false;let retry:ReturnType<typeof setTimeout>;let ping:ReturnType<typeof setInterval>;
 const connect=()=>{
-ws=new WebSocket('wss://ws.binaryws.com/websockets/v3?app_id=1089');
+ws=new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=1089');
 ws.onopen=()=>{setStatus('🔴 LIVE');
 symbols.forEach(s=>ws.send(JSON.stringify({ticks_history:s,count:Number(count)||120,end:'latest',style:'ticks',subscribe:1})));
 ping=setInterval(()=>{if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({ping:1}));},15000);};
@@ -279,7 +279,7 @@ return {...prev,[s]:{price:quote,prices:[...old.prices,quote].slice(-(Number(cou
 setTickCount(c=>c+1);
 setStatus(`🔴 LIVE ${new Date().toLocaleTimeString()}`);}};
 ws.onclose=()=>{clearInterval(ping);if(!closed)retry=setTimeout(connect,2000);};
-ws.onerror=()=>ws.close();};
+ws.onerror=()=>{     setStatus('❌ WebSocket connection error. Check browser console.');     ws.close(); };};
 connect();
 return()=>{closed=true;clearTimeout(retry);clearInterval(ping);ws?.close();};
 },[view,symbol,count]);
