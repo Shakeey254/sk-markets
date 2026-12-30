@@ -259,29 +259,156 @@ const [count,setCount]=useState('120');const [status,setStatus]=useState('🟡 C
 const [tickCount,setTickCount]=useState(0);
 const [data,setData]=useState<Record<string,{price:number;prices:number[];digits:number[]}>>({});
 useEffect(()=>{
-const symbols=view==='dcircles'?dcircleMarkets.map(m=>m[0]):[symbol];
-let ws:WebSocket;let closed=false;let retry:ReturnType<typeof setTimeout>;let ping:ReturnType<typeof setInterval>;
-const connect=()=>{
-ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
-ws.onopen=()=>{setStatus('🔴 LIVE');
-symbols.forEach(s=>ws.send(JSON.stringify({ticks_history:s,count:Number(count)||120,end:'latest',style:'ticks',subscribe:1})));
-ping=setInterval(()=>{if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({ping:1}));},15000);};
+let ws:WebSocket|undefined;
+let closed=false;
+let retry:ReturnType<typeof setTimeout>;
+let ping:ReturnType<typeof setInterval>;
+
+const connect=async()=>{
+try{
+let symbols:string[]=[];
+
+if(view==='dcircles'){
+setStatus('🟡 Discovering Volatility markets...');
+
+const api=api_base.api;
+if(!api)throw new Error('Connect to Deriv first.');
+
+const response:any=await api.send({
+active_symbols:'brief'
+});
+
+if(closed)return;
+if(response?.error)throw new Error(response.error.message);
+
+const discovered:[string,string][]=(response?.active_symbols||[])
+.filter((m:any)=>
+m.symbol&&/^Volatility\b/i.test(m.display_name||'')
+)
+.map((m:any)=>[m.symbol,m.display_name]);
+
+if(!discovered.length){
+throw new Error('No Volatility markets found.');
+}
+
+setDcircleMarkets(discovered);
+symbols=discovered.map(m=>m[0]);
+
+}else{
+symbols=[symbol];
+}
+
+if(closed)return;
+
+setData({});
+setTickCount(0);
+
+ws=new WebSocket(
+'wss://api.derivws.com/trading/v1/options/ws/public'
+);
+
+ws.onopen=()=>{
+if(closed)return;
+
+setStatus('🔴 LIVE');
+
+symbols.forEach(s=>{
+ws?.send(JSON.stringify({
+ticks_history:s,
+count:Number(count)||120,
+end:'latest',
+style:'ticks',
+subscribe:1
+}));
+});
+
+ping=setInterval(()=>{
+if(ws?.readyState===WebSocket.OPEN){
+ws.send(JSON.stringify({ping:1}));
+}
+},15000);
+};
+
 ws.onmessage=e=>{
-const d=JSON.parse(e.data);if(d.error)return setStatus(`❌ ${d.error.message}`);
+try{
+const d=JSON.parse(e.data);
+
+if(d.error){
+setStatus(`❌ ${d.error.message}`);
+return;
+}
+
 if(d.msg_type==='history'&&d.history?.prices){
-const s=d.echo_req.ticks_history;const pip=d.pip_size??2;const prices=d.history.prices as number[];
-setData(prev=>({...prev,[s]:{price:prices[prices.length-1],prices,digits:prices.map(p=>Number(p.toFixed(pip).slice(-1)))}}));}
+const s=d.echo_req?.ticks_history;
+if(!s)return;
+
+const pip=d.pip_size??2;
+const prices=d.history.prices as number[];
+
+setData(prev=>({
+...prev,
+[s]:{
+price:prices[prices.length-1],
+prices,
+digits:prices.map(p=>Number(p.toFixed(pip).slice(-1)))
+}
+}));
+}
+
 if(d.msg_type==='tick'&&d.tick){
 const {symbol:s,quote,pip_size}=d.tick;
 const digit=Number(Number(quote).toFixed(pip_size??2).slice(-1));
-setData(prev=>{const old=prev[s]||{price:quote,prices:[],digits:[]};
-return {...prev,[s]:{price:quote,prices:[...old.prices,quote].slice(-(Number(count)||120)),digits:[...old.digits,digit].slice(-(Number(count)||120))}};});
+
+setData(prev=>{
+const old=prev[s]||{price:quote,prices:[],digits:[]};
+
+return{
+...prev,
+[s]:{
+price:quote,
+prices:[...old.prices,quote].slice(-(Number(count)||120)),
+digits:[...old.digits,digit].slice(-(Number(count)||120))
+}
+};
+});
+
 setTickCount(c=>c+1);
-setStatus(`🔴 LIVE ${new Date().toLocaleTimeString()}`);}};
-ws.onclose=()=>{clearInterval(ping);if(!closed)retry=setTimeout(connect,2000);};
-ws.onerror=()=>{     setStatus('❌ WebSocket connection error. Check browser console.');     ws.close(); };};
+setStatus(`🔴 LIVE ${new Date().toLocaleTimeString()}`);
+}
+}catch(error){
+console.error('D-Circles error:',error);
+}
+};
+
+ws.onclose=()=>{
+clearInterval(ping);
+if(!closed){
+setStatus('🟡 Reconnecting...');
+retry=setTimeout(connect,3000);
+}
+};
+
+ws.onerror=()=>{
+setStatus('❌ WebSocket connection error.');
+ws?.close();
+};
+
+}catch(error:any){
+if(!closed){
+setStatus(`❌ ${error?.message||'Connection failed'}`);
+}
+}
+};
+
 connect();
-return()=>{closed=true;clearTimeout(retry);clearInterval(ping);ws?.close();};
+
+return()=>{
+closed=true;
+clearTimeout(retry);
+clearInterval(ping);
+ws?.close();
+};
+
 },[view,symbol,count]);
 const inp2:React.CSSProperties={width:'100%',padding:10,borderRadius:6,border:'1px solid #cbd5e1',background:'#fff',color:'#0f172a',boxSizing:'border-box'};
 const stats=(digits:number[],prices:number[])=>{
