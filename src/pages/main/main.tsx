@@ -556,12 +556,32 @@ boxShadow:last===d?'0 0 0 3px #bfdbfe':'none'}}>
 const single=data[symbol]||{price:0,prices:[],digits:[]};
 const sStats=stats(single.digits,single.prices);
 const bars:[string,number,string][]=
+const bars:[string,number,string][]=
 tradeType==='evenodd'?[['Even',sStats.pct(d=>d%2===0),'#10b981'],['Odd',sStats.pct(d=>d%2===1),'#ef4444']]
 :tradeType==='risefall'?[['Rise',sStats.risePct,'#10b981'],['Fall',100-sStats.risePct,'#ef4444']]
 :tradeType==='overunder'?[['Over 4',sStats.pct(d=>d>4),'#10b981'],['Under 5',sStats.pct(d=>d<5),'#ef4444']]
 :[[`Matches ${sStats.hot}`,sStats.digitPct[sStats.hot],'#10b981'],[`Differs ${sStats.cold}`,100-sStats.digitPct[sStats.cold],'#ef4444']];
+
 const seq=single.digits.slice(-20).map(d=>tradeType==='evenodd'?(d%2===0?'E':'O'):tradeType==='overunder'?(d>4?'O':'U'):tradeType==='matchdiffer'?(d===sStats.hot?'M':'D'):String(d));
+
+return (
 <div className="digit-analysis-scroll" style={{
+  maxWidth:1500,
+  minWidth:0,
+  width:'100%',
+  height:'100%',
+  minHeight:0,
+  margin:'12px auto',
+  paddingBottom:40,
+  color:'#0f172a',
+  boxSizing:'border-box',
+  overflowY:'auto',
+  overflowX:'hidden',
+  overscrollBehaviorY:'contain',
+  WebkitOverflowScrolling:'touch',
+  touchAction:'pan-y'
+}}>
+}}>
   maxWidth:1500,
   minWidth:0,
   height:'calc(100dvh - 150px)',
