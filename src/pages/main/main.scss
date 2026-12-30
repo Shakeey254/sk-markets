@@ -855,3 +855,33 @@
         }
     }
 }
+// D-Circles and Analysis Tool mobile scrolling fix
+@media (max-width: 768px) {
+    .main:has(.digit-analysis-scroll) {
+        display: block;
+        height: calc(100dvh - 6rem);
+        overflow-y: auto;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
+    }
+
+    .main:has(.digit-analysis-scroll) .main__container {
+        height: auto;
+        min-height: 100%;
+        overflow: visible;
+    }
+
+    .main:has(.digit-analysis-scroll) .dc-tabs__content {
+        height: auto;
+        overflow-x: hidden;
+        overflow-y: visible;
+    }
+
+    .digit-analysis-scroll {
+        height: auto !important;
+        min-height: calc(100dvh - 150px);
+        overflow: visible !important;
+        padding-bottom: 40px !important;
+    }
+}
