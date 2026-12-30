@@ -288,7 +288,7 @@ m.symbol&&/^Volatility\b/i.test(m.display_name||'')
 .map((m:any)=>[m.symbol,m.display_name]);
 
 if(!discovered.length){
-throw new Error('No Volatility markets found.');
+console.log('D-Circles response:', response); console.log('Available MARKETS:', MARKETS);
 }
 
 setDcircleMarkets(discovered);
