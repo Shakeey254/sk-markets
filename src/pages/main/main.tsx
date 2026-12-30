@@ -562,40 +562,27 @@ tradeType==='evenodd'?[['Even',sStats.pct(d=>d%2===0),'#10b981'],['Odd',sStats.p
 :[[`Matches ${sStats.hot}`,sStats.digitPct[sStats.hot],'#10b981'],[`Differs ${sStats.cold}`,100-sStats.digitPct[sStats.cold],'#ef4444']];
 
 const seq=single.digits.slice(-20).map(d=>tradeType==='evenodd'?(d%2===0?'E':'O'):tradeType==='overunder'?(d>4?'O':'U'):tradeType==='matchdiffer'?(d===sStats.hot?'M':'D'):String(d));
-
 return (
-<div className="digit-analysis-scroll" style={{
-  maxWidth:1500,
-  minWidth:0,
-  width:'100%',
-  height:'100%',
-  minHeight:0,
-  margin:'12px auto',
-  paddingBottom:40,
-  color:'#0f172a',
-  boxSizing:'border-box',
-  overflowY:'auto',
-  overflowX:'hidden',
-  overscrollBehaviorY:'contain',
-  WebkitOverflowScrolling:'touch',
-  touchAction:'pan-y'
-}}>
-}}>
-  maxWidth:1500,
-  minWidth:0,
-  height:'calc(100dvh - 150px)',
-  minHeight:300,
-  margin:'12px auto',
-  paddingBottom:30,
-  color:'#0f172a',
-  boxSizing:'border-box',
-  overflowY:'auto',
-  overflowX:'hidden',
-  overscrollBehaviorY:'contain',
-  WebkitOverflowScrolling:'touch',
-  touchAction:'pan-y'
-}}>
-<div style={{display:'flex',gap:4,marginBottom:8}}>
+<div
+    className="digit-analysis-scroll"
+    style={{
+        maxWidth: 1500,
+        minWidth: 0,
+        width: '100%',
+        height: 'calc(100dvh - 150px)',
+        minHeight: 300,
+        margin: '12px auto',
+        paddingBottom: 30,
+        color: '#0f172a',
+        boxSizing: 'border-box',
+        overflowY: 'auto',
+        overflowX: 'hidden',
+        overscrollBehaviorY: 'contain',
+        WebkitOverflowScrolling: 'touch',
+        touchAction: 'pan-y'
+    }}
+>
+<div style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
 {(['dcircles','normal'] as const).map(v=>(
 <button key={v} onClick={()=>setView(v)} style={{flex:1,textAlign:'center',padding:10,border:'1px solid #e2e8f0',cursor:'pointer',fontWeight:700,background:view===v?'#0a1f44':'#fff',color:view===v?'#fff':'#0f172a'}}>
 {v==='dcircles'?'Dcircles':'Normal tool'}</button>))}
