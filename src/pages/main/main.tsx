@@ -262,7 +262,7 @@ useEffect(()=>{
 const symbols=view==='dcircles'?dcircleMarkets.map(m=>m[0]):[symbol];
 let ws:WebSocket;let closed=false;let retry:ReturnType<typeof setTimeout>;let ping:ReturnType<typeof setInterval>;
 const connect=()=>{
-ws=new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=1089');
+ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
 ws.onopen=()=>{setStatus('🔴 LIVE');
 symbols.forEach(s=>ws.send(JSON.stringify({ticks_history:s,count:Number(count)||120,end:'latest',style:'ticks',subscribe:1})));
 ping=setInterval(()=>{if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({ping:1}));},15000);};
