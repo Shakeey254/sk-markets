@@ -252,7 +252,7 @@ return(<div style={box}><h2>📦 Bulk Trader</h2><p>Buy many contracts at once, 
 {status&&<p>{status}</p>}{results.map((r,i)=><p key={i}>{r}</p>)}
 <button style={btn} disabled={busy} onClick={run}>{busy?'⏳ RUNNING...':'▶ EXECUTE BULK'}</button></div>);};
 const DigitAnalysis=()=>{
-const dcircleMarkets=[['1HZ100V','Volatility 100 (1s) Index'],['1HZ10V','Volatility 10 (1s) Index'],['1HZ15V','Volatility 15 (1s) Index'],['1HZ25V','Volatility 25 (1s) Index'],['1HZ30V','Volatility 30 (1s) Index'],['1HZ50V','Volatility 50 (1s) Index'],['1HZ75V','Volatility 75 (1s) Index'],['1HZ90V','Volatility 90 (1s) Index']];
+const [dcircleMarkets,setDcircleMarkets]=useState<[string,string][]>([]);
 const [view,setView]=useState<'dcircles'|'normal'>('normal');
 const [symbol,setSymbol]=useState('R_10');const [tradeType,setTradeType]=useState('evenodd');
 const [count,setCount]=useState('120');const [status,setStatus]=useState('🟡 Connecting...');
@@ -334,7 +334,7 @@ return(
 <div key={s} style={{background:'#fff',borderRadius:12,padding:14,border:'1px solid #e2e8f0'}}>
 <div style={{display:'flex',justifyContent:'space-between'}}>
 <div><b>{name}</b><div style={{color:'#059669',fontWeight:800}}>{m.price||'...'}</div></div>
-<span style={{background:'#eff6ff',color:'#2563eb',borderRadius:999,padding:'3px 10px',height:'fit-content',fontSize:12,fontWeight:800}}>Last {count}</span></div>
+<span style={{background:'#eff6ff',color:'#2563eb',borderRadius:999,padding:'3px 10px',height:'fit-content',fontSize:12,fontWeight:800}}> {m.digits.length}/{count} ticks </span></div>
 <div style={{margin:'16px 0 8px'}}><Circles digits={m.digits} prices={m.prices} cols={5}/></div>
 <div style={{display:'flex',gap:4,marginBottom:8}}>
 {m.digits.slice(-10).map((d,i,arr)=>(
