@@ -572,7 +572,7 @@ return(
 <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',background:'#fff',borderRadius:10,padding:'10px 14px',marginBottom:10}}>
 <b>Dcircles (Last {count} Ticks) &nbsp; {status}</b>
 <label>Ticks: <input type='number' value={count} onChange={e=>setCount(e.target.value)} style={{width:70,padding:6,borderRadius:8,border:'1px solid #cbd5e1'}}/></label></div>
-<div style={{ display:'grid', width:'100%', minWidth:0, gridTemplateColumns:'repeat(auto-fit,minmax(min(320px,100%),1fr))', gap:10, padding:'4px 4px 100px', boxSizing:'border-box', overflow:'visible' }}>
+<div style={{   display:'grid',   width:'100%',   minWidth:0,   gridTemplateColumns:'repeat(auto-fit,minmax(min(320px,100%),1fr))',   gap:10,   padding:'6px 6px 24px',   boxSizing:'border-box',   maxHeight:'calc(100dvh - 190px)',   overflowY:'auto',   overflowX:'hidden',   overscrollBehaviorY:'contain',   WebkitOverflowScrolling:'touch',   touchAction:'pan-y',   alignContent:'start' }}>
 {dcircleMarkets.map(([s,name])=>{
 const m=data[s]||{price:0,prices:[],digits:[]};const st=stats(m.digits,m.prices);
 return(
