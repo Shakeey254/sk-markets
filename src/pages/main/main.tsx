@@ -562,7 +562,7 @@ tradeType==='evenodd'?[['Even',sStats.pct(d=>d%2===0),'#10b981'],['Odd',sStats.p
 :[[`Matches ${sStats.hot}`,sStats.digitPct[sStats.hot],'#10b981'],[`Differs ${sStats.cold}`,100-sStats.digitPct[sStats.cold],'#ef4444']];
 const seq=single.digits.slice(-20).map(d=>tradeType==='evenodd'?(d%2===0?'E':'O'):tradeType==='overunder'?(d>4?'O':'U'):tradeType==='matchdiffer'?(d===sStats.hot?'M':'D'):String(d));
 return(
-<div style={{width:'min(1500px,calc(100vw - 24px))',margin:'12px auto',color:'#0f172a',boxSizing:'border-box'}}>
+<div style={{ width:'calc(100% - 24px)', maxWidth:1500, minWidth:0, margin:'12px auto', paddingBottom:100, color:'#0f172a', boxSizing:'border-box' }}>
 <div style={{display:'flex',gap:4,marginBottom:8}}>
 {(['dcircles','normal'] as const).map(v=>(
 <button key={v} onClick={()=>setView(v)} style={{flex:1,textAlign:'center',padding:10,border:'1px solid #e2e8f0',cursor:'pointer',fontWeight:700,background:view===v?'#0a1f44':'#fff',color:view===v?'#fff':'#0f172a'}}>
@@ -572,7 +572,7 @@ return(
 <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',background:'#fff',borderRadius:10,padding:'10px 14px',marginBottom:10}}>
 <b>Dcircles (Last {count} Ticks) &nbsp; {status}</b>
 <label>Ticks: <input type='number' value={count} onChange={e=>setCount(e.target.value)} style={{width:70,padding:6,borderRadius:8,border:'1px solid #cbd5e1'}}/></label></div>
-<div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(min(320px,100%),1fr))', gap:10, maxHeight:'75vh', overflowY:'auto', overflowX:'hidden', padding:'4px 8px 12px 4px', boxSizing:'border-box', overscrollBehavior:'contain', WebkitOverflowScrolling:'touch' }}>
+<div style={{ display:'grid', width:'100%', minWidth:0, gridTemplateColumns:'repeat(auto-fit,minmax(min(320px,100%),1fr))', gap:10, padding:'4px 4px 100px', boxSizing:'border-box', overflow:'visible' }}>
 {dcircleMarkets.map(([s,name])=>{
 const m=data[s]||{price:0,prices:[],digits:[]};const st=stats(m.digits,m.prices);
 return(
