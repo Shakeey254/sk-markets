@@ -556,7 +556,6 @@ boxShadow:last===d?'0 0 0 3px #bfdbfe':'none'}}>
 const single=data[symbol]||{price:0,prices:[],digits:[]};
 const sStats=stats(single.digits,single.prices);
 const bars:[string,number,string][]=
-const bars:[string,number,string][]=
 tradeType==='evenodd'?[['Even',sStats.pct(d=>d%2===0),'#10b981'],['Odd',sStats.pct(d=>d%2===1),'#ef4444']]
 :tradeType==='risefall'?[['Rise',sStats.risePct,'#10b981'],['Fall',100-sStats.risePct,'#ef4444']]
 :tradeType==='overunder'?[['Over 4',sStats.pct(d=>d>4),'#10b981'],['Under 5',sStats.pct(d=>d<5),'#ef4444']]
