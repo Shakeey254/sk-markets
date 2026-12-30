@@ -576,7 +576,7 @@ const seq=single.digits.slice(-20).map(d=>tradeType==='evenodd'?(d%2===0?'E':'O'
   overscrollBehaviorY:'contain',
   WebkitOverflowScrolling:'touch',
   touchAction:'pan-y'
-}}>, minWidth:0, margin:'12px auto', paddingBottom:100, color:'#0f172a', boxSizing:'border-box' }}>
+}}>
 <div style={{display:'flex',gap:4,marginBottom:8}}>
 {(['dcircles','normal'] as const).map(v=>(
 <button key={v} onClick={()=>setView(v)} style={{flex:1,textAlign:'center',padding:10,border:'1px solid #e2e8f0',cursor:'pointer',fontWeight:700,background:view===v?'#0a1f44':'#fff',color:view===v?'#fff':'#0f172a'}}>
