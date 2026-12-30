@@ -2,7 +2,6 @@
 @use 'components/shared/styles/mixins' as *;
 
 .run-panel {
-    // fix for the RTL issue on tab active line
     .dc-tabs__active-line {
         right: auto;
     }
@@ -14,7 +13,7 @@
 
 .main {
     display: flex;
-    overflow: visible;
+    overflow: hidden;
     width: 100%;
     height: calc(100vh - 9rem);
     min-height: 0;
@@ -24,12 +23,15 @@
     @include mobile-or-tablet-screen {
         height: calc(100dvh - 6rem);
         padding: 0;
-        overflow: visible;
     }
 
     &__container {
-    &__container {
         position: relative;
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
         border: none;
         max-width: 100%;
         width: 100%;
@@ -39,7 +41,6 @@
         }
 
         &--active {
-            // css for onboard tour overlay
             &:before {
                 content: '';
                 position: fixed;
@@ -53,7 +54,20 @@
             }
         }
 
+        > div {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            min-height: 0;
+            min-width: 0;
+            height: 100%;
+        }
+
         .dc-tabs {
+            flex: 1;
+            min-height: 0;
+            min-width: 0;
+
             &__active-line {
                 display: none;
             }
@@ -78,6 +92,7 @@
                 box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
                 padding: 0.4rem 0.8rem 0;
                 margin-top: 0;
+                flex-shrink: 0;
 
                 @include mobile-or-tablet-screen {
                     overflow-x: auto;
@@ -110,11 +125,22 @@
             }
 
             &__content {
+                flex: 1;
+                min-height: 0;
+                min-width: 0;
+                overflow-y: auto;
+                overflow-x: hidden;
+                -webkit-overflow-scrolling: touch;
+                overscroll-behavior-y: contain;
+
                 @include mobile-or-tablet-screen {
                     width: 100%;
-                    overflow-x: auto;
+                    overflow-x: hidden;
+                    overflow-y: auto;
+                }
 
-                    &--no-result {
+                &--no-result {
+                    @include mobile-or-tablet-screen {
                         @include flex-center;
 
                         flex-direction: column;
@@ -141,6 +167,8 @@
                     &__tabs {
                         display: flex;
                         justify-content: space-between;
+                        min-height: 0;
+                        min-width: 0;
 
                         @include mobile-or-tablet-screen {
                             flex-direction: column;
@@ -773,8 +801,6 @@
 }
 
 .dbot-tour-blink {
-    animation: blink 1.25s infinite;
-    animation: blink 1.25s ease-in infinite;
     animation: blink 1.25s ease-in infinite;
     border-radius: $BORDER-RADIUS * 12.5;
     height: 2.5rem !important;
@@ -859,47 +885,31 @@
         }
     }
 }
-```scss
-/* Analysis Tool - parent layout and scrolling */
-.main {
-    min-height: 0;
 
-    &__container {
-        min-height: 0;
-        min-width: 0;
-    }
-
-    &__container > div {
-        min-height: 0;
-        min-width: 0;
-        height: 100%;
-    }
-}
-
-/* Main application tabs */
+// D-Circles Analysis Tool scrolling
 .main .dc-tabs--main__tabs {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100%;
     min-height: 0;
     min-width: 0;
-    height: 100%;
-    grid-template-rows: auto minmax(0, 1fr);
 }
 
-/* Active tab content */
 .main .dc-tabs--main__tabs > .dc-tabs__content {
     min-height: 0;
     min-width: 0;
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
 }
 
-/* D-Circles content */
 .main .digit-analysis-scroll {
     min-height: 0;
+    min-width: 0;
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-y: contain;
     touch-action: pan-y;
 }
-```
