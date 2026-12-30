@@ -561,8 +561,7 @@ tradeType==='evenodd'?[['Even',sStats.pct(d=>d%2===0),'#10b981'],['Odd',sStats.p
 :tradeType==='overunder'?[['Over 4',sStats.pct(d=>d>4),'#10b981'],['Under 5',sStats.pct(d=>d<5),'#ef4444']]
 :[[`Matches ${sStats.hot}`,sStats.digitPct[sStats.hot],'#10b981'],[`Differs ${sStats.cold}`,100-sStats.digitPct[sStats.cold],'#ef4444']];
 const seq=single.digits.slice(-20).map(d=>tradeType==='evenodd'?(d%2===0?'E':'O'):tradeType==='overunder'?(d>4?'O':'U'):tradeType==='matchdiffer'?(d===sStats.hot?'M':'D'):String(d));
-<div style={{
-  width:'calc(100% - 24px)',
+<div className="digit-analysis-scroll" style={{
   maxWidth:1500,
   minWidth:0,
   height:'calc(100dvh - 150px)',
