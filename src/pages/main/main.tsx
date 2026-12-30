@@ -935,15 +935,29 @@ return(<React.Fragment>
 <div style={{display:'flex',gap:'10px',justifyContent:'center',margin:'16px 0 24px',flexWrap:'wrap'}}>
 <button onClick={()=>setBotType('free')} style={{padding:'12px 28px',borderRadius:'999px',border:'1px solid #00c853',cursor:'pointer',fontWeight:900,background:bot_type==='free'?'#00c853':'transparent',color:bot_type==='free'?'#04150a':'#00e676'}}>Free Bots</button>
 <button onClick={()=>setBotType('premium')} style={{padding:'12px 28px',borderRadius:'999px',border:'1px solid #f5c518',cursor:'pointer',fontWeight:900,background:bot_type==='premium'?'#f5c518':'transparent',color:bot_type==='premium'?'#1a1400':'#f5c518'}}>Premium Bots</button></div>
-{!adminToken?(
-{window.location.pathname==='/admin'&&!adminToken&&(
-<div style={{maxWidth:360,margin:'16px auto',textAlign:'center'}}>
-<input style={inp} placeholder='Admin email' value={adminEmail} onChange={e=>setAdminEmail(e.target.value)}/>
-<input style={inp} type='password' placeholder='Admin password' value={adminPass} onChange={e=>setAdminPass(e.target.value)}/>
-<button style={{...btn,position:'static'}} onClick={adminLogin}>🔐 Admin Login</button>
-</div>
-)}
-):(
+{window.location.pathname === '/admin' && !adminToken ? (
+    <div style={{ maxWidth: 360, margin: '16px auto', textAlign: 'center' }}>
+        <input
+            style={inp}
+            placeholder='Admin email'
+            value={adminEmail}
+            onChange={e => setAdminEmail(e.target.value)}
+        />
+        <input
+            style={inp}
+            type='password'
+            placeholder='Admin password'
+            value={adminPass}
+            onChange={e => setAdminPass(e.target.value)}
+        />
+        <button
+            style={{ ...btn, position: 'static' }}
+            onClick={adminLogin}
+        >
+            🔐 Admin Login
+        </button>
+    </div>
+) : null}
 <div style={{textAlign:'center'}}>
 <label style={{display:'inline-block',margin:'16px 6px',padding:'12px 24px',borderRadius:999,background:'#00c853',color:'#04150a',fontWeight:900,cursor:'pointer'}}>
 ⬆ Upload Bot XML for All Users<input type='file' accept='.xml' multiple hidden onChange={uploadBot}/></label>
