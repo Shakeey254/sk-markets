@@ -1,14 +1,24 @@
+```scss
 @use 'components/shared/styles/devices' as *;
 
 .dc-tabs {
     position: relative;
     display: grid;
-
-   &--top {
-    grid-template-rows: auto minmax(0, 1fr);
     min-height: 0;
-    height: 100%;
-}
+
+    &--top {
+        grid-template-rows: auto minmax(0, 1fr);
+        min-height: 0;
+        height: 100%;
+    }
+
+    &__content {
+        min-height: 0;
+        min-width: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
+    }
 
     &--100vw {
         width: 100vw;
@@ -170,3 +180,4 @@
         }
     }
 }
+```
