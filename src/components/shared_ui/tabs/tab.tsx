@@ -1,3 +1,5 @@
+?variant="standard" title="Complete updated tabs.tsx" id="83172"}
+```tsx
 import React from 'react';
 import classNames from 'classnames';
 import { useConstructor } from '@/hooks/useConstructor';
@@ -61,17 +63,15 @@ const Tabs = ({
     single_tab_has_no_label = false,
     top,
 }: TTabsProps) => {
-
     const [active_line_style, updateActiveLineStyle] = React.useState({});
     const active_tab_ref = React.useRef<HTMLLIElement>(null);
     const tabs_wrapper_ref = React.useRef<HTMLUListElement>(null);
 
-    // Keep only valid React elements.
-    const valid_children = React.Children
-        .toArray(children)
-        .filter((child): child is React.ReactElement =>
+    // Remove invalid children before accessing React element props.
+    const valid_children = React.Children.toArray(children).filter(
+        (child): child is React.ReactElement =>
             React.isValidElement(child)
-        );
+    );
 
     const pushHash = (hash: string) => {
         history.replace(
@@ -111,9 +111,7 @@ const Tabs = ({
                 child => child.props.hash === hash
             );
 
-            const has_hash = hash_index > -1;
-
-            if (has_hash) {
+            if (hash_index > -1) {
                 initial_index_to_show = hash_index;
             } else {
                 const child_props =
@@ -304,3 +302,4 @@ const Tabs = ({
 };
 
 export default Tabs;
+```
