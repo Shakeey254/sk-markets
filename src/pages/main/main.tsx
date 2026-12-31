@@ -92,7 +92,11 @@ const ContractSelect=({type,setType,barrier,setBarrier}:any)=>(<><label>Contract
 const Num=({label,value,set,step='0.01'}:any)=>(<><label>{label}</label><input style={inp} type='number' step={step} value={value} onChange={e=>set(e.target.value)}/></>);
 type TRule={enabled:boolean;check:string;count:string;value:string;contract:string;barrier:string};
 const emptyRule=(contract='DIGITOVER',barrier='5'):TRule=>({enabled:false,check:'allGreater',count:'3',value:'5',contract,barrier});
-const QuickBot = () => {
+const QuickBot = ({
+    onLoadToBuilder
+}: {
+    onLoadToBuilder?: (config: any) => Promise<void>;
+}) => {
     const [symbol, setSymbol] = useState('R_100');
     const [type, setType] = useState('CALL');
     const [barrier, setBarrier] = useState('5');
@@ -139,6 +143,21 @@ const QuickBot = () => {
     const [runs, setRuns] = useState(0);
 
     const stopRef = React.useRef(false);
+    const fileRef = React.useRef<HTMLInputElement>(null);
+
+    // SK MARKETS COLOURS
+    const C = {
+        background: '#0A0F1E',
+        panel: '#111827',
+        panel2: '#151D2E',
+        border: '#273449',
+        text: '#F8FAFC',
+        muted: '#94A3B8',
+        accent: '#FF444F',
+        green: '#00E676',
+        red: '#FF3B30',
+        input: '#0A0F1E'
+    };
 
     // LIVE MARKET PRICE
     useEffect(() => {
@@ -217,37 +236,26 @@ const QuickBot = () => {
         switch (rule.check) {
             case 'allGreater':
                 return last.every(d => d > value);
-
             case 'allLess':
                 return last.every(d => d < value);
-
             case 'allEven':
                 return last.every(d => d % 2 === 0);
-
             case 'allOdd':
                 return last.every(d => d % 2 === 1);
-
             case 'sumGreater':
                 return last.reduce((a, b) => a + b, 0) > value;
-
             case 'sumLess':
                 return last.reduce((a, b) => a + b, 0) < value;
-
             case 'contains':
                 return last.includes(value);
-
             case 'notContains':
                 return !last.includes(value);
-
             case 'lastEquals':
                 return last[last.length - 1] === value;
-
             case 'lastGreater':
                 return last[last.length - 1] > value;
-
             case 'lastLess':
                 return last[last.length - 1] < value;
-
             default:
                 return false;
         }
@@ -266,7 +274,7 @@ const QuickBot = () => {
             DIGITDIFF: 'DIGITMATCH'
         } as any)[t] || t;
 
-    // INPUT VALIDATION
+    // VALIDATION
     const validateSettings = () => {
         const s = Number(stake);
         const target = Number(tp);
@@ -278,28 +286,18 @@ const QuickBot = () => {
 
         if (!Number.isFinite(s) || s <= 0)
             return 'Stake must be greater than zero.';
-
         if (!Number.isFinite(target) || target <= 0)
             return 'Take profit must be greater than zero.';
-
         if (!Number.isFinite(loss) || loss <= 0)
             return 'Stop loss must be greater than zero.';
-
         if (!Number.isFinite(max) || max < s)
             return 'Maximum stake must be at least the initial stake.';
-
         if (!Number.isFinite(multiplier) || multiplier < 1)
             return 'Martingale multiplier must be at least 1.';
-
         if (!Number.isInteger(duration) || duration < 1)
             return 'Duration must be a positive whole number of ticks.';
-
         if (!Number.isInteger(trades) || trades < 0)
             return 'Maximum trades must be zero or a positive whole number.';
-
-        if (recoveryMode && recType !== 'same' && !contractOptions)
-            return 'Invalid recovery contract.';
-
         if (Number(initTicks) < 1 || Number(recTicks) < 1)
             return 'Analysis tick count must be greater than zero.';
 
@@ -331,7 +329,6 @@ const QuickBot = () => {
         }
 
         stopRef.current = false;
-
         setRunning(true);
         setProfit(0);
         setRuns(0);
@@ -345,38 +342,31 @@ const QuickBot = () => {
 
         try {
             while (!stopRef.current) {
-                // TAKE PROFIT
                 if (total >= Number(tp)) {
                     setStatus(`🎯 Take Profit reached: $${total.toFixed(2)}`);
                     break;
                 }
 
-                // STOP LOSS
                 if (total <= -Math.abs(Number(sl))) {
                     setStatus(`🛑 Stop Loss reached: $${total.toFixed(2)}`);
                     break;
                 }
 
-                // MAX TRADES
                 if (Number(maxRuns) > 0 && runCount >= Number(maxRuns)) {
                     setStatus(`🏁 Maximum trades reached: ${runCount}`);
                     break;
                 }
 
-                // MAX STAKE
                 if (currentStake > Number(maxStake)) {
                     setStatus('🛑 Maximum stake reached. Trading stopped.');
                     break;
                 }
 
-                if (!recoveryMode) {
-                    recovering = false;
-                }
+                if (!recoveryMode) recovering = false;
 
                 setIsRecovery(recovering);
 
                 const usingRecovery = recovering && recoveryMode;
-
                 const count = Math.max(
                     20,
                     Number(usingRecovery ? recTicks : initTicks) || 100
@@ -403,8 +393,7 @@ const QuickBot = () => {
                 const r1 = usingRecovery ? recRule1 : initRule1;
                 const r2 = usingRecovery ? recRule2 : initRule2;
 
-                const hasRules =
-                    enableAnalysis && (r1.enabled || r2.enabled);
+                const hasRules = enableAnalysis && (r1.enabled || r2.enabled);
 
                 let selectedRule: TRule | null = null;
 
@@ -421,22 +410,8 @@ const QuickBot = () => {
                     }
                 } else if (enableAnalysis) {
                     const ok = usingRecovery
-                        ? conditionMet(
-                            ds.slice(-count),
-                            recMode,
-                            recPattern,
-                            recDigit,
-                            recOp,
-                            recPct
-                        )
-                        : conditionMet(
-                            ds.slice(-count),
-                            initMode,
-                            initPattern,
-                            initDigit,
-                            initOp,
-                            initPct
-                        );
+                        ? conditionMet(ds.slice(-count), recMode, recPattern, recDigit, recOp, recPct)
+                        : conditionMet(ds.slice(-count), initMode, initPattern, initDigit, initOp, initPct);
 
                     if (!ok) {
                         await sleep(1000);
@@ -446,7 +421,6 @@ const QuickBot = () => {
 
                 if (stopRef.current) break;
 
-                // SELECT CONTRACT
                 const useType = selectedRule
                     ? selectedRule.contract
                     : usingRecovery && recType !== 'same'
@@ -463,7 +437,6 @@ const QuickBot = () => {
                     `🛒 Purchasing ${useType} with $${currentStake.toFixed(2)}...`
                 );
 
-                // PRIMARY PURCHASE
                 const contract = await buyContract(
                     symbol,
                     useType,
@@ -481,7 +454,6 @@ const QuickBot = () => {
 
                 setStatus(`⏳ Contract ${contract.contract_id} running...`);
 
-                // OPTIONAL HEDGE
                 let hedgeId: number | null = null;
 
                 if (hedging) {
@@ -496,17 +468,12 @@ const QuickBot = () => {
                             needBarrier(hedgeType) ? useBarrier : undefined
                         );
 
-                        if (hedge?.contract_id) {
-                            hedgeId = hedge.contract_id;
-                        }
-                    } catch (hedgeError: any) {
-                        setStatus(
-                            `⚠️ Hedge purchase failed. Waiting for primary trade.`
-                        );
+                        if (hedge?.contract_id) hedgeId = hedge.contract_id;
+                    } catch {
+                        setStatus('⚠️ Hedge purchase failed. Waiting for primary trade.');
                     }
                 }
 
-                // WAIT FOR SETTLEMENT
                 let result = await waitProfit(contract.contract_id);
 
                 if (hedgeId) {
@@ -514,21 +481,17 @@ const QuickBot = () => {
                 }
 
                 total += result;
-
                 setProfit(total);
 
-                // WIN
                 if (result > 0) {
                     recovering = false;
                     currentStake = Number(stake);
-
                     setIsRecovery(false);
 
                     setStatus(
                         `✅ WIN +$${result.toFixed(2)} | Total $${total.toFixed(2)}`
                     );
                 } else {
-                    // LOSS
                     recovering = recoveryMode;
 
                     currentStake = martOn
@@ -543,13 +506,10 @@ const QuickBot = () => {
                 }
 
                 if (stopRef.current) break;
-
                 await sleep(500);
             }
 
-            if (stopRef.current) {
-                setStatus('⏹ Bot stopped.');
-            }
+            if (stopRef.current) setStatus('⏹ Bot stopped.');
 
         } catch (e: any) {
             setStatus(`❌ ${e?.message || 'Trading failed. Check your connection.'}`);
@@ -565,51 +525,47 @@ const QuickBot = () => {
         setStatus('⏳ Stopping after the current contract settles...');
     };
 
-    // CONFIGURATION EXPORT
+    // EXPORT CONFIGURATION
+    const getConfig = () => ({
+        symbol,
+        type,
+        barrier,
+        stake,
+        tp,
+        sl,
+        martingale,
+        martOn,
+        recoveryMode,
+        hedging,
+        enableAnalysis,
+        maxStake,
+        maxRuns,
+        ticks,
+        initMode,
+        initPattern,
+        initDigit,
+        initOp,
+        initPct,
+        initTicks,
+        recMode,
+        recPattern,
+        recDigit,
+        recOp,
+        recPct,
+        recTicks,
+        recType,
+        recBarrier,
+        initRule1,
+        initRule2,
+        recRule1,
+        recRule2
+    });
+
     const saveConfig = () => {
-        const config = {
-            symbol,
-            type,
-            barrier,
-            stake,
-            tp,
-            sl,
-            martingale,
-            martOn,
-            recoveryMode,
-            hedging,
-            enableAnalysis,
-            maxStake,
-            maxRuns,
-            ticks,
-
-            initMode,
-            initPattern,
-            initDigit,
-            initOp,
-            initPct,
-            initTicks,
-
-            recMode,
-            recPattern,
-            recDigit,
-            recOp,
-            recPct,
-            recTicks,
-            recType,
-            recBarrier,
-
-            initRule1,
-            initRule2,
-            recRule1,
-            recRule2
-        };
-
         const url = URL.createObjectURL(
-            new Blob(
-                [JSON.stringify(config, null, 2)],
-                { type: 'application/json' }
-            )
+            new Blob([JSON.stringify(getConfig(), null, 2)], {
+                type: 'application/json'
+            })
         );
 
         const a = document.createElement('a');
@@ -617,13 +573,12 @@ const QuickBot = () => {
         a.download = 'sk-quick-bot.json';
         a.click();
 
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
-    // CONFIGURATION IMPORT
+    // IMPORT CONFIGURATION AND SEND TO BOT BUILDER
     const loadConfig = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-
         if (!file) return;
 
         if (running) {
@@ -632,12 +587,12 @@ const QuickBot = () => {
             return;
         }
 
-        file.text().then(text => {
+        file.text().then(async text => {
             try {
                 const d = JSON.parse(text);
 
-                if (!d || typeof d !== 'object') {
-                    throw new Error('Invalid configuration');
+                if (!d || typeof d !== 'object' || Array.isArray(d)) {
+                    throw new Error('Invalid configuration.');
                 }
 
                 if (d.symbol) setSymbol(d.symbol);
@@ -676,17 +631,22 @@ const QuickBot = () => {
                 if (d.recRule1) setRecRule1(d.recRule1);
                 if (d.recRule2) setRecRule2(d.recRule2);
 
-                setStatus('✅ Configuration loaded successfully.');
+                if (onLoadToBuilder) {
+                    await onLoadToBuilder(d);
+                    setStatus('✅ Configuration loaded into Bot Builder.');
+                } else {
+                    setStatus('✅ Configuration loaded into QuickBot.');
+                }
 
-            } catch {
-                setStatus('❌ Invalid configuration file.');
+            } catch (error: any) {
+                setStatus(`❌ ${error?.message || 'Invalid configuration file.'}`);
             }
         });
 
         e.target.value = '';
     };
 
-    // RESET BOT SETTINGS
+    // RESET
     const resetBot = () => {
         if (running) {
             setStatus('⚠️ Stop the bot before resetting.');
@@ -739,14 +699,15 @@ const QuickBot = () => {
 
     // STYLES
     const sel: React.CSSProperties = {
-        padding: '7px 10px',
+        padding: '9px 11px',
         borderRadius: 8,
-        border: '1px solid #cbd5e1',
-        background: '#fff',
-        color: '#0f172a',
+        border: `1px solid ${C.border}`,
+        background: C.input,
+        color: C.text,
         fontWeight: 700,
         fontSize: 13,
-        maxWidth: '100%'
+        maxWidth: '100%',
+        outline: 'none'
     };
 
     const num: React.CSSProperties = {
@@ -763,22 +724,22 @@ const QuickBot = () => {
         marginBottom: 12,
         fontSize: 13,
         fontWeight: 700,
-        color: '#0f172a'
+        color: '#E2E8F0'
     };
 
     const card: React.CSSProperties = {
-        background: '#fff',
+        background: C.panel,
         borderRadius: 12,
         overflow: 'hidden',
-        boxShadow: '0 4px 18px rgba(15,23,42,.10)',
-        border: '1px solid #e2e8f0',
+        boxShadow: '0 8px 25px rgba(0,0,0,.25)',
+        border: `1px solid ${C.border}`,
         minWidth: 0
     };
 
     const head: React.CSSProperties = {
-        background: '#020617',
-        color: '#fff',
-        padding: '12px 16px',
+        background: C.panel2,
+        color: C.text,
+        padding: '13px 16px',
         fontWeight: 900,
         fontSize: 13,
         letterSpacing: 1,
@@ -786,7 +747,8 @@ const QuickBot = () => {
         justifyContent: 'space-between',
         alignItems: 'center',
         gap: 8,
-        flexWrap: 'wrap'
+        flexWrap: 'wrap',
+        borderBottom: `1px solid ${C.border}`
     };
 
     const body: React.CSSProperties = {
@@ -796,9 +758,9 @@ const QuickBot = () => {
     const topBtn: React.CSSProperties = {
         padding: '9px 16px',
         borderRadius: 9,
-        border: '1px solid #99f6e4',
-        background: '#fff',
-        color: '#0f766e',
+        border: `1px solid ${C.accent}`,
+        background: C.panel2,
+        color: C.text,
         fontWeight: 800,
         fontSize: 13,
         cursor: 'pointer'
@@ -814,7 +776,7 @@ const QuickBot = () => {
                 borderRadius: 999,
                 border: 0,
                 cursor: 'pointer',
-                background: on ? '#14b8a6' : '#cbd5e1',
+                background: on ? C.green : '#475569',
                 position: 'relative',
                 flexShrink: 0
             }}
@@ -849,19 +811,16 @@ const QuickBot = () => {
         setCount: (v: string) => void
     ) => (
         <div style={{
-            border: '1px solid #e2e8f0',
+            border: `1px solid ${C.border}`,
             borderRadius: 10,
             padding: 14,
-            marginBottom: 12
+            marginBottom: 12,
+            background: C.panel2
         }}>
             <div style={{ ...row, marginBottom: 8 }}>{title}</div>
 
             <div style={row}>
-                <select
-                    style={sel}
-                    value={mode}
-                    onChange={e => setMode(e.target.value)}
-                >
+                <select style={sel} value={mode} onChange={e => setMode(e.target.value)}>
                     <option value="none">No Analysis</option>
                     <option value="pattern">Pattern</option>
                     <option value="percentage">Percentage</option>
@@ -883,21 +842,13 @@ const QuickBot = () => {
             {mode === 'percentage' && (
                 <div style={row}>
                     Digit
-                    <select
-                        style={sel}
-                        value={digit}
-                        onChange={e => setDigit(e.target.value)}
-                    >
+                    <select style={sel} value={digit} onChange={e => setDigit(e.target.value)}>
                         {[0,1,2,3,4,5,6,7,8,9].map(n => (
                             <option key={n} value={n}>{n}</option>
                         ))}
                     </select>
 
-                    <select
-                        style={sel}
-                        value={op}
-                        onChange={e => setOp(e.target.value)}
-                    >
+                    <select style={sel} value={op} onChange={e => setOp(e.target.value)}>
                         <option value="<">&lt;</option>
                         <option value=">">&gt;</option>
                         <option value="=">=</option>
@@ -911,11 +862,8 @@ const QuickBot = () => {
                         value={pct}
                         onChange={e => setPct(e.target.value)}
                     />
-
                     %
-
                     <span>Last</span>
-
                     <input
                         style={num}
                         type="number"
@@ -923,7 +871,6 @@ const QuickBot = () => {
                         value={count}
                         onChange={e => setCount(e.target.value)}
                     />
-
                     ticks
                 </div>
             )}
@@ -937,10 +884,11 @@ const QuickBot = () => {
         setRule: (r: TRule) => void
     ) => (
         <div style={{
-            border: '1px solid #99f6e4',
+            border: `1px solid ${C.border}`,
             borderRadius: 10,
             padding: 14,
-            marginBottom: 12
+            marginBottom: 12,
+            background: C.panel2
         }}>
             <div style={row}>
                 {Toggle(rule.enabled, v => setRule({ ...rule, enabled: v }))}
@@ -951,26 +899,19 @@ const QuickBot = () => {
                 <>
                     <div style={row}>
                         IF last
-
                         <input
                             style={num}
                             type="number"
                             min="1"
                             max="100"
                             value={rule.count}
-                            onChange={e => setRule({
-                                ...rule,
-                                count: e.target.value
-                            })}
+                            onChange={e => setRule({ ...rule, count: e.target.value })}
                         />
 
                         <select
                             style={sel}
                             value={rule.check}
-                            onChange={e => setRule({
-                                ...rule,
-                                check: e.target.value
-                            })}
+                            onChange={e => setRule({ ...rule, check: e.target.value })}
                         >
                             <option value="allGreater">All greater than</option>
                             <option value="allLess">All less than</option>
@@ -992,24 +933,17 @@ const QuickBot = () => {
                                 min="0"
                                 max="9"
                                 value={rule.value}
-                                onChange={e => setRule({
-                                    ...rule,
-                                    value: e.target.value
-                                })}
+                                onChange={e => setRule({ ...rule, value: e.target.value })}
                             />
                         )}
                     </div>
 
                     <div style={row}>
                         THEN Buy
-
                         <select
                             style={sel}
                             value={rule.contract}
-                            onChange={e => setRule({
-                                ...rule,
-                                contract: e.target.value
-                            })}
+                            onChange={e => setRule({ ...rule, contract: e.target.value })}
                         >
                             {contractOptions}
                         </select>
@@ -1018,10 +952,7 @@ const QuickBot = () => {
                             <select
                                 style={sel}
                                 value={rule.barrier}
-                                onChange={e => setRule({
-                                    ...rule,
-                                    barrier: e.target.value
-                                })}
+                                onChange={e => setRule({ ...rule, barrier: e.target.value })}
                             >
                                 {[0,1,2,3,4,5,6,7,8,9].map(n => (
                                     <option key={n} value={n}>{n}</option>
@@ -1037,6 +968,13 @@ const QuickBot = () => {
     const marketName =
         MARKETS.find(m => m[0] === symbol)?.[1] || symbol;
 
+    const lightPanel: React.CSSProperties = {
+        background: C.panel2,
+        border: `1px solid ${C.border}`,
+        borderRadius: 10,
+        padding: 12
+    };
+
     return (
         <div style={{
             width: 'min(1280px,calc(100vw - 24px))',
@@ -1044,10 +982,9 @@ const QuickBot = () => {
             padding: 16,
             borderRadius: 14,
             boxSizing: 'border-box',
-            background: '#f8fcfd',
-            backgroundImage:
-                'linear-gradient(#e0f2f1 1px,transparent 1px),linear-gradient(90deg,#e0f2f1 1px,transparent 1px)',
-            backgroundSize: '36px 36px'
+            background: C.background,
+            border: `1px solid ${C.border}`,
+            color: C.text
         }}>
 
             {/* TOP TOOLBAR */}
@@ -1065,6 +1002,7 @@ const QuickBot = () => {
                 <label style={{ ...topBtn, display: 'inline-block' }}>
                     ▤ Load bot
                     <input
+                        ref={fileRef}
                         type="file"
                         accept=".json,application/json"
                         hidden
@@ -1077,20 +1015,17 @@ const QuickBot = () => {
                 </button>
 
                 <div style={{
+                    ...lightPanel,
                     marginLeft: 'auto',
-                    background: '#fff',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 12,
-                    padding: '7px 18px',
+                    minWidth: 150,
                     textAlign: 'right'
                 }}>
-                    <div style={{ fontSize: 12, color: '#64748b' }}>
+                    <div style={{ fontSize: 12, color: C.muted }}>
                         {marketName} Index
                     </div>
-
                     <div style={{
                         fontWeight: 900,
-                        color: '#0f766e',
+                        color: C.green,
                         fontSize: 19
                     }}>
                         {price || 'Waiting...'}
@@ -1114,7 +1049,6 @@ const QuickBot = () => {
                     <div style={body}>
                         <div style={row}>
                             Market:
-
                             <select
                                 style={{ ...sel, flex: 1 }}
                                 value={symbol}
@@ -1130,34 +1064,21 @@ const QuickBot = () => {
 
                         <div style={row}>
                             Trade type:
-
                             <select
                                 style={sel}
                                 value={['CALL', 'PUT'].includes(type) ? 'updown' : 'digits'}
-                                onChange={e => setType(
-                                    e.target.value === 'updown'
-                                        ? 'CALL'
-                                        : 'DIGITOVER'
-                                )}
+                                onChange={e => setType(e.target.value === 'updown' ? 'CALL' : 'DIGITOVER')}
                             >
                                 <option value="updown">Up / Down</option>
                                 <option value="digits">Digits</option>
                             </select>
 
-                            <select
-                                style={sel}
-                                value={type}
-                                onChange={e => setType(e.target.value)}
-                            >
+                            <select style={sel} value={type} onChange={e => setType(e.target.value)}>
                                 {contractOptions}
                             </select>
 
                             {needBarrier(type) && (
-                                <select
-                                    style={sel}
-                                    value={barrier}
-                                    onChange={e => setBarrier(e.target.value)}
-                                >
+                                <select style={sel} value={barrier} onChange={e => setBarrier(e.target.value)}>
                                     {[0,1,2,3,4,5,6,7,8,9].map(n => (
                                         <option key={n} value={n}>{n}</option>
                                     ))}
@@ -1176,10 +1097,8 @@ const QuickBot = () => {
                         </div>
 
                         <div style={{
-                            padding: 12,
-                            background: '#f0fdfa',
-                            borderRadius: 9,
-                            color: '#0f766e',
+                            ...lightPanel,
+                            color: C.muted,
                             fontSize: 12,
                             lineHeight: 1.6
                         }}>
@@ -1197,52 +1116,30 @@ const QuickBot = () => {
                     </div>
 
                     <div style={body}>
-                        <div style={row}>
-                            Stake:
-                            <input
-                                style={num}
-                                type="number"
-                                min="0.01"
-                                step="0.01"
-                                value={stake}
-                                disabled={running}
-                                onChange={e => setStake(e.target.value)}
-                            />
-                            <span style={{ color: '#0f766e', fontSize: 11 }}>USD</span>
-                        </div>
-
-                        <div style={row}>
-                            Take profit:
-                            <input
-                                style={num}
-                                type="number"
-                                min="0.01"
-                                value={tp}
-                                disabled={running}
-                                onChange={e => setTp(e.target.value)}
-                            />
-                            <span style={{ color: '#0f766e', fontSize: 11 }}>USD</span>
-                        </div>
-
-                        <div style={row}>
-                            Stop loss:
-                            <input
-                                style={num}
-                                type="number"
-                                min="0.01"
-                                value={sl}
-                                disabled={running}
-                                onChange={e => setSl(e.target.value)}
-                            />
-                            <span style={{ color: '#0f766e', fontSize: 11 }}>USD</span>
-                        </div>
+                        {[
+                            ['Stake:', stake, setStake, '0.01'],
+                            ['Take profit:', tp, setTp, '0.01'],
+                            ['Stop loss:', sl, setSl, '0.01']
+                        ].map(([label, value, setter, min]: any) => (
+                            <div style={row} key={label}>
+                                {label}
+                                <input
+                                    style={num}
+                                    type="number"
+                                    min={min}
+                                    step="0.01"
+                                    value={value}
+                                    disabled={running}
+                                    onChange={e => setter(e.target.value)}
+                                />
+                                <span style={{ color: C.green, fontSize: 11 }}>USD</span>
+                            </div>
+                        ))}
 
                         <div style={row}>
                             Martingale:
                             {Toggle(martOn, setMartOn)}
-
                             ×
-
                             <input
                                 style={num}
                                 type="number"
@@ -1256,11 +1153,9 @@ const QuickBot = () => {
 
                         <div style={row}>
                             Duration:
-
                             <select style={sel} value="ticks" disabled>
                                 <option value="ticks">Ticks</option>
                             </select>
-
                             <input
                                 style={num}
                                 type="number"
@@ -1274,7 +1169,6 @@ const QuickBot = () => {
 
                         <div style={row}>
                             Max stake:
-
                             <input
                                 style={num}
                                 type="number"
@@ -1287,7 +1181,6 @@ const QuickBot = () => {
 
                         <div style={row}>
                             Max trades:
-
                             <input
                                 style={num}
                                 type="number"
@@ -1296,8 +1189,7 @@ const QuickBot = () => {
                                 disabled={running}
                                 onChange={e => setMaxRuns(e.target.value)}
                             />
-
-                            <span style={{ fontSize: 11, color: '#64748b' }}>
+                            <span style={{ fontSize: 11, color: C.muted }}>
                                 0 = unlimited
                             </span>
                         </div>
@@ -1308,7 +1200,6 @@ const QuickBot = () => {
                 <div style={card}>
                     <div style={head}>
                         <span>🛒 PURCHASE & ANALYSIS</span>
-
                         <span style={{
                             display: 'flex',
                             alignItems: 'center',
@@ -1324,7 +1215,6 @@ const QuickBot = () => {
                     <div style={body}>
                         <div style={row}>
                             Initial purchase:
-
                             <select
                                 style={sel}
                                 value={type}
@@ -1351,7 +1241,6 @@ const QuickBot = () => {
                         {recoveryMode && (
                             <div style={row}>
                                 Recovery purchase:
-
                                 <select
                                     style={sel}
                                     value={recType}
@@ -1382,42 +1271,13 @@ const QuickBot = () => {
                                 {ruleEditor('IF — Initial Rule 1', initRule1, setInitRule1)}
                                 {ruleEditor('ELSE IF — Initial Rule 2', initRule2, setInitRule2)}
 
-                                {analysis(
-                                    'Initial Analysis',
-                                    initMode,
-                                    setInitMode,
-                                    initPattern,
-                                    setInitPattern,
-                                    initDigit,
-                                    setInitDigit,
-                                    initOp,
-                                    setInitOp,
-                                    initPct,
-                                    setInitPct,
-                                    initTicks,
-                                    setInitTicks
-                                )}
+                                {analysis('Initial Analysis', initMode, setInitMode, initPattern, setInitPattern, initDigit, setInitDigit, initOp, setInitOp, initPct, setInitPct, initTicks, setInitTicks)}
 
                                 {recoveryMode && (
                                     <>
                                         {ruleEditor('IF — Recovery Rule 1', recRule1, setRecRule1)}
                                         {ruleEditor('ELSE IF — Recovery Rule 2', recRule2, setRecRule2)}
-
-                                        {analysis(
-                                            'Recovery Analysis',
-                                            recMode,
-                                            setRecMode,
-                                            recPattern,
-                                            setRecPattern,
-                                            recDigit,
-                                            setRecDigit,
-                                            recOp,
-                                            setRecOp,
-                                            recPct,
-                                            setRecPct,
-                                            recTicks,
-                                            setRecTicks
-                                        )}
+                                        {analysis('Recovery Analysis', recMode, setRecMode, recPattern, setRecPattern, recDigit, setRecDigit, recOp, setRecOp, recPct, setRecPct, recTicks, setRecTicks)}
                                     </>
                                 )}
                             </>
@@ -1425,11 +1285,10 @@ const QuickBot = () => {
 
                         {!enableAnalysis && (
                             <div style={{
-                                padding: 12,
-                                background: '#f8fafc',
-                                borderRadius: 9,
+                                ...lightPanel,
                                 fontSize: 12,
-                                color: '#64748b'
+                                color: C.muted,
+                                lineHeight: 1.6
                             }}>
                                 Analysis is disabled. The bot will purchase
                                 using the selected contract settings without
@@ -1443,9 +1302,8 @@ const QuickBot = () => {
                 <div style={card}>
                     <div style={head}>
                         <span>▶ BOT CONTROL</span>
-
                         <span style={{
-                            color: running ? '#00e676' : '#94a3b8',
+                            color: running ? C.green : C.muted,
                             fontSize: 12
                         }}>
                             {running ? '● RUNNING' : '● STOPPED'}
@@ -1459,35 +1317,27 @@ const QuickBot = () => {
                             gap: 10,
                             marginBottom: 16
                         }}>
-                            <div style={{
-                                background: '#f0fdfa',
-                                padding: 12,
-                                borderRadius: 10
-                            }}>
-                                <div style={{ fontSize: 11, color: '#64748b' }}>
+                            <div style={lightPanel}>
+                                <div style={{ fontSize: 11, color: C.muted }}>
                                     TOTAL TRADES
                                 </div>
                                 <div style={{
                                     fontSize: 23,
                                     fontWeight: 900,
-                                    color: '#0f766e'
+                                    color: C.green
                                 }}>
                                     {runs}
                                 </div>
                             </div>
 
-                            <div style={{
-                                background: '#f0fdfa',
-                                padding: 12,
-                                borderRadius: 10
-                            }}>
-                                <div style={{ fontSize: 11, color: '#64748b' }}>
+                            <div style={lightPanel}>
+                                <div style={{ fontSize: 11, color: C.muted }}>
                                     SESSION PROFIT
                                 </div>
                                 <div style={{
                                     fontSize: 23,
                                     fontWeight: 900,
-                                    color: profit >= 0 ? '#059669' : '#dc2626'
+                                    color: profit >= 0 ? C.green : C.red
                                 }}>
                                     ${profit.toFixed(2)}
                                 </div>
@@ -1495,22 +1345,21 @@ const QuickBot = () => {
                         </div>
 
                         <div style={{
-                            background: isRecovery ? '#fff7ed' : '#f0fdfa',
+                            background: C.panel2,
                             padding: 12,
                             borderRadius: 10,
                             marginBottom: 14,
-                            border: `1px solid ${isRecovery ? '#fed7aa' : '#99f6e4'}`
+                            border: `1px solid ${isRecovery ? '#C2410C' : C.border}`
                         }}>
                             <div style={{
                                 fontSize: 11,
-                                color: '#64748b',
+                                color: C.muted,
                                 marginBottom: 4
                             }}>
                                 CURRENT STRATEGY
                             </div>
-
                             <strong style={{
-                                color: isRecovery ? '#c2410c' : '#0f766e'
+                                color: isRecovery ? '#FB923C' : C.green
                             }}>
                                 {isRecovery ? 'RECOVERY MODE' : 'INITIAL MODE'}
                             </strong>
@@ -1520,7 +1369,7 @@ const QuickBot = () => {
                             <div style={{ marginBottom: 14 }}>
                                 <div style={{
                                     fontSize: 11,
-                                    color: '#64748b',
+                                    color: C.muted,
                                     marginBottom: 8
                                 }}>
                                     RECENT MARKET DIGITS
@@ -1532,21 +1381,18 @@ const QuickBot = () => {
                                     gap: 5
                                 }}>
                                     {digits.map((d, i) => (
-                                        <span
-                                            key={i}
-                                            style={{
-                                                width: 28,
-                                                height: 28,
-                                                borderRadius: 7,
-                                                background: '#f0fdfa',
-                                                border: '1px solid #99f6e4',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                fontWeight: 800,
-                                                color: '#0f766e'
-                                            }}
-                                        >
+                                        <span key={i} style={{
+                                            width: 28,
+                                            height: 28,
+                                            borderRadius: 7,
+                                            background: C.panel2,
+                                            border: `1px solid ${C.border}`,
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            fontWeight: 800,
+                                            color: C.green
+                                        }}>
                                             {d}
                                         </span>
                                     ))}
@@ -1555,10 +1401,11 @@ const QuickBot = () => {
                         )}
 
                         <div style={{
-                            padding: 12,
-                            background: '#f8fafc',
+                            background: C.panel2,
+                            border: `1px solid ${C.border}`,
                             borderRadius: 9,
-                            color: '#475569',
+                            padding: 12,
+                            color: C.text,
                             fontSize: 12,
                             lineHeight: 1.6,
                             minHeight: 45,
@@ -1575,8 +1422,8 @@ const QuickBot = () => {
                                     padding: 15,
                                     border: 0,
                                     borderRadius: 10,
-                                    background: '#00c853',
-                                    color: '#04150a',
+                                    background: C.green,
+                                    color: '#04150A',
                                     fontWeight: 900,
                                     cursor: 'pointer',
                                     fontSize: 15
@@ -1592,7 +1439,7 @@ const QuickBot = () => {
                                     padding: 15,
                                     border: 0,
                                     borderRadius: 10,
-                                    background: '#ff1744',
+                                    background: C.red,
                                     color: '#fff',
                                     fontWeight: 900,
                                     cursor: 'pointer',
@@ -1605,7 +1452,7 @@ const QuickBot = () => {
 
                         <div style={{
                             fontSize: 11,
-                            color: '#64748b',
+                            color: C.muted,
                             marginTop: 12,
                             lineHeight: 1.5
                         }}>
@@ -3201,912 +3048,1758 @@ const HedgingTool = () => {
         </div>
     );
 };
-const AppWrapper=observer(()=>{
-const {connectionStatus}=useApiBase();
-const {dashboard,load_modal,run_panel,quick_strategy,summary_card,blockly_store}=useStore();
-const {is_loading}=blockly_store;
-const {active_tab,active_tour,is_chart_modal_visible,is_trading_view_modal_visible,setActiveTab,setWebSocketState,setActiveTour,setTourDialogVisibility}=dashboard;
-const {dashboard_strategies,onEntered}=load_modal;
-const {is_dialog_open,is_drawer_open,dialog_options,onCancelButtonClick,onCloseDialog,onOkButtonClick,stopBot}=run_panel;
-const {is_open}=quick_strategy;
-const {cancel_button_text,ok_button_text,title,message,dismissable,is_closed_on_cancel}=dialog_options as {[key:string]:string};
-const {clear}=summary_card;const {DASHBOARD}=DBOT_TABS;const BOT_BUILDER_TAB=2;
-const init_render=React.useRef(true);
-const hash=['dashboard','free_bots','bot_builder','quick_bot','speedbot','analysis_tool','scanner','auto_trading','bulk_trading','hedging_tool','trading_hub','manual_trader','signals','chart','copy_trading','journal','tutorials'];
-const {isDesktop}=useDevice();const location=useLocation();const navigate=useNavigate();
-const [left_tab_shadow,setLeftTabShadow]=useState(false);const [right_tab_shadow,setRightTabShadow]=useState(false);
-const [botGroups,setBotGroups]=useState<TBotGroup[]>([]);const [premiumBotGroups,setPremiumBotGroups]=useState<TBotGroup[]>([]);
-const [bot_type,setBotType]=useState<'free'|'premium'>('free');const [isWelcomeVisible,setIsWelcomeVisible]=useState(true);
-const [showSocials,setShowSocials]=useState(false);const [showAI,setShowAI]=useState(false);
-const [myBots,setMyBots]=useState<TBot[]>([]);const [uploadStatus,setUploadStatus]=useState('');
-const [adminToken,setAdminToken]=useState(localStorage.getItem('sk_admin')||'');
-const [adminEmail,setAdminEmail]=useState('');const [adminPass,setAdminPass]=useState('');
-type TCopyEntry={id:number;token:string;label:string;minStake:string;maxStake:string;active:boolean;status:{type:'success'|'error'|'info';message:string}|null};
-const [copyEntries,setCopyEntries]=useState<TCopyEntry[]>([{id:1,token:'',label:'',minStake:'',maxStake:'',active:false,status:null}]);
-const nextIdRef=React.useRef(2);const [tradeTypeModalState,setTradeTypeModalState]=useState(getModalState());
-const loadSharedBots=useCallback(async()=>{
-if(SUPABASE_URL.includes('YOURPROJECT'))return;
-try{const r=await fetch(`${SUPABASE_URL}/storage/v1/object/list/bots`,{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${SUPABASE_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({prefix:'',limit:100,sortBy:{column:'name',order:'asc'}})});
-const files=await r.json();if(!Array.isArray(files))return;
-const bots=await Promise.all(files.filter((f:any)=>f.name?.toLowerCase().endsWith('.xml')).map(async(f:any)=>({title:f.name.replace(/\.xml$/i,'').replace(/_/g,' '),image:'',filePath:f.name,xmlContent:await(await fetch(`${SUPABASE_URL}/storage/v1/object/public/bots/${encodeURIComponent(f.name)}`)).text()})));
-setMyBots(bots);}catch{}},[]);
-useEffect(()=>{loadSharedBots();},[loadSharedBots]);
-const adminLogin=async()=>{
-const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:adminEmail.trim(),password:adminPass})});
-const d=await r.json();if(!d.access_token)return alert(d.error_description||d.msg||d.message||'Login failed');
-localStorage.setItem('sk_admin',d.access_token);setAdminToken(d.access_token);setAdminPass('');setUploadStatus('✅ Admin logged in');};
-const adminLogout=()=>{localStorage.removeItem('sk_admin');setAdminToken('');setUploadStatus('Logged out');};
-const uploadBot=async(e:React.ChangeEvent<HTMLInputElement>)=>{
-if(!adminToken)return alert('Admin login first');setUploadStatus('Uploading...');
-for(const f of Array.from(e.target.files||[])){
-const name=f.name.replace(/\s+/g,'_');
-const r=await fetch(`${SUPABASE_URL}/storage/v1/object/bots/${encodeURIComponent(name)}`,{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${adminToken}`,'Content-Type':'text/xml','x-upsert':'true'},body:await f.text()});
-if(!r.ok)alert(`Upload failed: ${f.name} ${(await r.text()).slice(0,150)}`);}
-e.target.value='';setUploadStatus('✅ Uploaded for all users');loadSharedBots();};
-const deleteBot=async(bot:TBot)=>{
-if(!adminToken)return alert('Admin login first');if(!confirm(`Delete ${bot.title}?`))return;
-const r=await fetch(`${SUPABASE_URL}/storage/v1/object/bots`,{method:'DELETE',headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${adminToken}`,'Content-Type':'application/json'},body:JSON.stringify({prefixes:[bot.filePath]})});
-if(!r.ok)return alert(`Delete failed: ${(await r.text()).slice(0,150)}`);
-setMyBots(p=>p.filter(b=>b.filePath!==bot.filePath));setUploadStatus('🗑 Deleted');};
-const getTradeTypeModalProps=()=>{const {tradeTypeData}=tradeTypeModalState;return{is_visible:tradeTypeModalState.isVisible,trade_type_display_name:tradeTypeData?.displayName||'',current_trade_type:tradeTypeData?.currentTradeType?`${tradeTypeData.currentTradeType.tradeTypeCategory}/${tradeTypeData.currentTradeType.tradeType}`:'N/A',current_trade_type_display_name:tradeTypeData?.currentTradeTypeDisplayName||'N/A',onConfirm:handleTradeTypeConfirm,onCancel:handleTradeTypeCancel};};
-const tab_value=location.hash?.split('#')[1];
-const active_hash_tab=tab_value?hash.indexOf(String(tab_value)):active_tab;
-React.useEffect(()=>{setModalStateChangeCallback(s=>setTradeTypeModalState(s));},[is_loading]);
-React.useEffect(()=>{resetUrlParamProcessing();},[location.search]);
-React.useEffect(()=>{const a=document.getElementById('id-dbot-dashboard');const b=document.getElementById('id-tutorials');
-if(!a||!b)return;
-const o1=new window.IntersectionObserver(([e])=>setLeftTabShadow(!e.isIntersecting),{threshold:0.5});
-const o2=new window.IntersectionObserver(([e])=>setRightTabShadow(!e.isIntersecting),{threshold:0.5});
-o1.observe(a);o2.observe(b);return()=>{o1.disconnect();o2.disconnect();};},[isWelcomeVisible]);
-React.useEffect(()=>{if(connectionStatus!==CONNECTION_STATUS.OPENED&&document.getElementById('db-animation__stop-button')){clear();stopBot();api_base.setIsRunning(false);setWebSocketState(false);}},[clear,connectionStatus,setWebSocketState,stopBot]);
-React.useEffect(()=>{let poll:ReturnType<typeof setTimeout>|null=null;
-if(active_tab===BOT_BUILDER_TAB)requestAnimationFrame(()=>{disableUrlParameterApplication();setupTradeTypeChangeListener();
-const run=()=>checkAndShowTradeTypeModal(()=>enableUrlParameterApplication(),()=>{});
-if(!blockly_store.is_loading)setTimeout(run,500);
-else{let n=0;const check=()=>{if(!blockly_store.is_loading)run();else if(n++<10)poll=setTimeout(check,500);};check();}});
-return()=>{if(poll)clearTimeout(poll);};},[active_tab,is_loading]);
-React.useEffect(()=>{if(is_open)setTourDialogVisibility(false);
-if(init_render.current){const t=active_hash_tab>=0?Number(active_hash_tab):0;setActiveTab(t);if(!isDesktop)handleTabChange(t);init_render.current=false;}
-else navigate(`${window.location.search}#${hash[active_tab]||hash[0]}`);
-if(active_tour!=='')setActiveTour('');
-const mainElement=document.querySelector('.main__container');
-if(active_tab===16&&!isDesktop){document.body.style.overflow='hidden';mainElement?.classList.add('no-scroll');}
-else{document.body.style.overflow='';mainElement?.classList.remove('no-scroll');}},[active_tab]);
-React.useEffect(()=>{const t=setTimeout(()=>{if(active_tab===BOT_BUILDER_TAB&&Blockly?.derivWorkspace?.trashcan){
-const y=window.innerHeight-250;
-const x=is_drawer_open?(isDbotRTL()?380:window.innerWidth-460):(isDbotRTL()?20:window.innerWidth-100);
-Blockly.derivWorkspace.trashcan.setTrashcanPosition(x,y);}},100);return()=>clearTimeout(t);},[active_tab,is_drawer_open]);
-useEffect(()=>{if(dashboard_strategies.length>0){const t=setTimeout(()=>updateWorkspaceName());return()=>clearTimeout(t);}},[dashboard_strategies,active_tab]);
-React.useEffect(()=>{const loadGroups=async(groups:typeof FREE_BOT_GROUPS):Promise<TBotGroup[]>=>{
-const results=await Promise.all(groups.map(async group=>{
-const bots=(await Promise.all(group.files.map(async fileName=>{try{
-const r=await fetch(`${BOT_ASSET_PATH}${fileName}`);if(!r.ok)return null;
-return{title:fileName.replace(/\.xml$/i,'').replace(/_/g,' '),image:'',filePath:`${BOT_ASSET_PATH}${fileName}`,xmlContent:await r.text()} as TBot;
-}catch{return null;}}))).filter((b):b is TBot=>b!==null);
-return{label:group.label,bots};}));
-return results.filter(g=>g.bots.length>0);};
-loadGroups(FREE_BOT_GROUPS).then(setBotGroups);loadGroups(PREMIUM_BOT_GROUPS).then(setPremiumBotGroups);},[]);
-const handleBotClick=useCallback(async(bot:TBot)=>{try{
-const workspace=window.Blockly?.derivWorkspace;if(!workspace)return alert('Workspace not ready. Please try again.');
-await load({block_string:bot.xmlContent,file_name:bot.title,workspace,from:save_types.GOOGLE_DRIVE,show_snackbar:true,drop_event:null,strategy_id:null,showIncompatibleStrategyDialog:()=>Promise.resolve(false)});
-setActiveTab(BOT_BUILDER_TAB);onEntered?.();}catch{alert('Failed to load bot. Please try again.');}},[setActiveTab,onEntered]);
-const updateEntry=(id:number,patch:Partial<TCopyEntry>)=>setCopyEntries(p=>p.map(e=>e.id===id?{...e,...patch}:e));
-const handleAddToken=()=>setCopyEntries(p=>[...p,{id:nextIdRef.current++,token:'',label:'',minStake:'',maxStake:'',active:false,status:null}]);
-const handleRemoveEntry=async(entry:TCopyEntry)=>{if(entry.active){try{await api_base.api?.send({copy_stop:entry.token.trim()});}catch{}}setCopyEntries(p=>p.filter(e=>e.id!==entry.id));};
-const handleToggleCopy=useCallback(async(entry:TCopyEntry)=>{
-if(!entry.active){if(!entry.token.trim())return updateEntry(entry.id,{status:{type:'error',message:'Enter a Read-Only token first.'}});
-updateEntry(entry.id,{status:{type:'info',message:'Connecting…'}});
-try{const req:any={copy_start:entry.token.trim()};
-if(entry.minStake)req.min_trade_stake=Number(entry.minStake);
-if(entry.maxStake)req.max_trade_stake=Number(entry.maxStake);
-const res=await api_base.api?.send(req);
-updateEntry(entry.id,res?.error?{status:{type:'error',message:res.error.message}}:{active:true,status:{type:'success',message:'✅ Copying active'}});
-}catch(err:any){updateEntry(entry.id,{status:{type:'error',message:err?.message||'Error'}});}}
-else{updateEntry(entry.id,{status:{type:'info',message:'Stopping…'}});
-try{const res=await api_base.api?.send({copy_stop:entry.token.trim()});
-updateEntry(entry.id,res?.error?{status:{type:'error',message:res.error.message}}:{active:false,status:{type:'info',message:'Stopped.'}});
-}catch(err:any){updateEntry(entry.id,{status:{type:'error',message:err?.message||'Error'}});}}},[]);
-const handleTabChange = React.useCallback((tab_index: number) => {
-    setActiveTab(tab_index);
+const AppWrapper = observer(() => {
+    const { connectionStatus } = useApiBase();
 
-    const el = TAB_IDS[tab_index] && document.getElementById(TAB_IDS[tab_index]);
+    const {
+        dashboard,
+        load_modal,
+        run_panel,
+        quick_strategy,
+        summary_card,
+        blockly_store,
+    } = useStore();
 
-    if (el) {
-        setTimeout(() => {
-            el.scrollIntoView({
-                behavior: 'smooth',
-                block: 'center',
-                inline: 'center',
+    const { is_loading } = blockly_store;
+
+    const {
+        active_tab,
+        active_tour,
+        is_chart_modal_visible,
+        is_trading_view_modal_visible,
+        setActiveTab,
+        setWebSocketState,
+        setActiveTour,
+        setTourDialogVisibility,
+    } = dashboard;
+
+    const { dashboard_strategies, onEntered } = load_modal;
+
+    const {
+        is_dialog_open,
+        is_drawer_open,
+        dialog_options,
+        onCancelButtonClick,
+        onCloseDialog,
+        onOkButtonClick,
+        stopBot,
+    } = run_panel;
+
+    const { is_open } = quick_strategy;
+
+    const {
+        cancel_button_text,
+        ok_button_text,
+        title,
+        message,
+        dismissable,
+        is_closed_on_cancel,
+    } = dialog_options as { [key: string]: string };
+
+    const { clear } = summary_card;
+
+    const { DASHBOARD } = DBOT_TABS;
+
+    const BOT_BUILDER_TAB = 2;
+
+    const init_render = React.useRef(true);
+
+    const hash = [
+        'dashboard',
+        'free_bots',
+        'bot_builder',
+        'quick_bot',
+        'speedbot',
+        'analysis_tool',
+        'scanner',
+        'auto_trading',
+        'bulk_trading',
+        'hedging_tool',
+        'trading_hub',
+        'manual_trader',
+        'signals',
+        'chart',
+        'copy_trading',
+        'journal',
+        'tutorials',
+    ];
+
+    const { isDesktop } = useDevice();
+
+    const location = useLocation();
+
+    const navigate = useNavigate();
+
+    const [left_tab_shadow, setLeftTabShadow] = useState(false);
+
+    const [right_tab_shadow, setRightTabShadow] = useState(false);
+
+    const [botGroups, setBotGroups] = useState<TBotGroup[]>([]);
+
+    const [premiumBotGroups, setPremiumBotGroups] = useState<TBotGroup[]>([]);
+
+    const [bot_type, setBotType] = useState<'free' | 'premium'>('free');
+
+    const [isWelcomeVisible, setIsWelcomeVisible] = useState(true);
+
+    const [showSocials, setShowSocials] = useState(false);
+
+    const [showAI, setShowAI] = useState(false);
+
+    const [myBots, setMyBots] = useState<TBot[]>([]);
+
+    const [uploadStatus, setUploadStatus] = useState('');
+
+    const [adminToken, setAdminToken] = useState(
+        localStorage.getItem('sk_admin') || ''
+    );
+
+    const [adminEmail, setAdminEmail] = useState('');
+
+    const [adminPass, setAdminPass] = useState('');
+
+    type TCopyEntry = {
+        id: number;
+        token: string;
+        label: string;
+        minStake: string;
+        maxStake: string;
+        active: boolean;
+        status: {
+            type: 'success' | 'error' | 'info';
+            message: string;
+        } | null;
+    };
+
+    const [copyEntries, setCopyEntries] = useState<TCopyEntry[]>([
+        {
+            id: 1,
+            token: '',
+            label: '',
+            minStake: '',
+            maxStake: '',
+            active: false,
+            status: null,
+        },
+    ]);
+
+    const nextIdRef = React.useRef(2);
+
+    const [tradeTypeModalState, setTradeTypeModalState] =
+        useState(getModalState());
+
+    // LOAD SHARED BOTS
+    const loadSharedBots = useCallback(async () => {
+        if (SUPABASE_URL.includes('YOURPROJECT')) return;
+
+        try {
+            const r = await fetch(
+                `${SUPABASE_URL}/storage/v1/object/list/bots`,
+                {
+                    method: 'POST',
+                    headers: {
+                        apikey: SUPABASE_KEY,
+                        Authorization: `Bearer ${SUPABASE_KEY}`,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        prefix: '',
+                        limit: 100,
+                        sortBy: {
+                            column: 'name',
+                            order: 'asc',
+                        },
+                    }),
+                }
+            );
+
+            const files = await r.json();
+
+            if (!Array.isArray(files)) return;
+
+            const bots = await Promise.all(
+                files
+                    .filter((f: any) =>
+                        f.name?.toLowerCase().endsWith('.xml')
+                    )
+                    .map(async (f: any) => ({
+                        title: f.name
+                            .replace(/\.xml$/i, '')
+                            .replace(/_/g, ' '),
+                        image: '',
+                        filePath: f.name,
+                        xmlContent: await (
+                            await fetch(
+                                `${SUPABASE_URL}/storage/v1/object/public/bots/${encodeURIComponent(
+                                    f.name
+                                )}`
+                            )
+                        ).text(),
+                    }))
+            );
+
+            setMyBots(bots);
+        } catch {
+            // Keep the application running if shared bot storage is unavailable.
+        }
+    }, []);
+
+    useEffect(() => {
+        loadSharedBots();
+    }, [loadSharedBots]);
+
+    // ADMIN LOGIN
+    const adminLogin = async () => {
+        const r = await fetch(
+            `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
+            {
+                method: 'POST',
+                headers: {
+                    apikey: SUPABASE_KEY,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    email: adminEmail.trim(),
+                    password: adminPass,
+                }),
+            }
+        );
+
+        const d = await r.json();
+
+        if (!d.access_token) {
+            return alert(
+                d.error_description ||
+                    d.msg ||
+                    d.message ||
+                    'Login failed'
+            );
+        }
+
+        localStorage.setItem('sk_admin', d.access_token);
+
+        setAdminToken(d.access_token);
+
+        setAdminPass('');
+
+        setUploadStatus('✅ Admin logged in');
+    };
+
+    // ADMIN LOGOUT
+    const adminLogout = () => {
+        localStorage.removeItem('sk_admin');
+
+        setAdminToken('');
+
+        setUploadStatus('Logged out');
+    };
+
+    // UPLOAD BOT
+    const uploadBot = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (!adminToken) return alert('Admin login first');
+
+        setUploadStatus('Uploading...');
+
+        for (const f of Array.from(e.target.files || [])) {
+            const name = f.name.replace(/\s+/g, '_');
+
+            const r = await fetch(
+                `${SUPABASE_URL}/storage/v1/object/bots/${encodeURIComponent(
+                    name
+                )}`,
+                {
+                    method: 'POST',
+                    headers: {
+                        apikey: SUPABASE_KEY,
+                        Authorization: `Bearer ${adminToken}`,
+                        'Content-Type': 'text/xml',
+                        'x-upsert': 'true',
+                    },
+                    body: await f.text(),
+                }
+            );
+
+            if (!r.ok) {
+                alert(
+                    `Upload failed: ${f.name} ${(await r.text()).slice(
+                        0,
+                        150
+                    )}`
+                );
+            }
+        }
+
+        e.target.value = '';
+
+        setUploadStatus('✅ Uploaded for all users');
+
+        loadSharedBots();
+    };
+
+    // DELETE BOT
+    const deleteBot = async (bot: TBot) => {
+        if (!adminToken) return alert('Admin login first');
+
+        if (!confirm(`Delete ${bot.title}?`)) return;
+
+        const r = await fetch(
+            `${SUPABASE_URL}/storage/v1/object/bots`,
+            {
+                method: 'DELETE',
+                headers: {
+                    apikey: SUPABASE_KEY,
+                    Authorization: `Bearer ${adminToken}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    prefixes: [bot.filePath],
+                }),
+            }
+        );
+
+        if (!r.ok) {
+            return alert(
+                `Delete failed: ${(await r.text()).slice(0, 150)}`
+            );
+        }
+
+        setMyBots(p =>
+            p.filter(b => b.filePath !== bot.filePath)
+        );
+
+        setUploadStatus('🗑 Deleted');
+    };
+
+    // TRADE TYPE MODAL
+    const getTradeTypeModalProps = () => {
+        const { tradeTypeData } = tradeTypeModalState;
+
+        return {
+            is_visible: tradeTypeModalState.isVisible,
+            trade_type_display_name:
+                tradeTypeData?.displayName || '',
+            current_trade_type: tradeTypeData?.currentTradeType
+                ? `${tradeTypeData.currentTradeType.tradeTypeCategory}/${tradeTypeData.currentTradeType.tradeType}`
+                : 'N/A',
+            current_trade_type_display_name:
+                tradeTypeData?.currentTradeTypeDisplayName || 'N/A',
+            onConfirm: handleTradeTypeConfirm,
+            onCancel: handleTradeTypeCancel,
+        };
+    };
+
+    const tab_value = location.hash?.split('#')[1];
+
+    const active_hash_tab = tab_value
+        ? hash.indexOf(String(tab_value))
+        : active_tab;
+
+    // MODAL EFFECTS
+    React.useEffect(() => {
+        setModalStateChangeCallback(s =>
+            setTradeTypeModalState(s)
+        );
+    }, [is_loading]);
+
+    React.useEffect(() => {
+        resetUrlParamProcessing();
+    }, [location.search]);
+
+    // TAB SHADOW EFFECTS
+    React.useEffect(() => {
+        const a = document.getElementById('id-dbot-dashboard');
+
+        const b = document.getElementById('id-tutorials');
+
+        if (!a || !b) return;
+
+        const o1 = new window.IntersectionObserver(
+            ([e]) => setLeftTabShadow(!e.isIntersecting),
+            { threshold: 0.5 }
+        );
+
+        const o2 = new window.IntersectionObserver(
+            ([e]) => setRightTabShadow(!e.isIntersecting),
+            { threshold: 0.5 }
+        );
+
+        o1.observe(a);
+
+        o2.observe(b);
+
+        return () => {
+            o1.disconnect();
+            o2.disconnect();
+        };
+    }, [isWelcomeVisible]);
+
+    // CONNECTION EFFECT
+    React.useEffect(() => {
+        if (
+            connectionStatus !== CONNECTION_STATUS.OPENED &&
+            document.getElementById('db-animation__stop-button')
+        ) {
+            clear();
+
+            stopBot();
+
+            api_base.setIsRunning(false);
+
+            setWebSocketState(false);
+        }
+    }, [
+        clear,
+        connectionStatus,
+        setWebSocketState,
+        stopBot,
+    ]);
+
+    // BOT BUILDER EFFECT
+    React.useEffect(() => {
+        let poll: ReturnType<typeof setTimeout> | null = null;
+
+        if (active_tab === BOT_BUILDER_TAB) {
+            requestAnimationFrame(() => {
+                disableUrlParameterApplication();
+
+                setupTradeTypeChangeListener();
+
+                const run = () =>
+                    checkAndShowTradeTypeModal(
+                        () => enableUrlParameterApplication(),
+                        () => {}
+                    );
+
+                if (!blockly_store.is_loading) {
+                    setTimeout(run, 500);
+                } else {
+                    let n = 0;
+
+                    const check = () => {
+                        if (!blockly_store.is_loading) {
+                            run();
+                        } else if (n++ < 10) {
+                            poll = setTimeout(check, 500);
+                        }
+                    };
+
+                    check();
+                }
             });
-        }, 10);
+        }
+
+        return () => {
+            if (poll) clearTimeout(poll);
+        };
+    }, [active_tab, is_loading]);
+
+    // TAB NAVIGATION
+    React.useEffect(() => {
+        if (is_open) setTourDialogVisibility(false);
+
+        if (init_render.current) {
+            const t =
+                active_hash_tab >= 0
+                    ? Number(active_hash_tab)
+                    : 0;
+
+            setActiveTab(t);
+
+            if (!isDesktop) handleTabChange(t);
+
+            init_render.current = false;
+        } else {
+            navigate(
+                `${window.location.search}#${hash[active_tab] || hash[0]}`
+            );
+        }
+
+        if (active_tour !== '') setActiveTour('');
+
+        const mainElement = document.querySelector('.main__container');
+
+        if (active_tab === 16 && !isDesktop) {
+            document.body.style.overflow = 'hidden';
+
+            mainElement?.classList.add('no-scroll');
+        } else {
+            document.body.style.overflow = '';
+
+            mainElement?.classList.remove('no-scroll');
+        }
+    }, [active_tab]);
+
+    // BLOCKLY TRASHCAN POSITION
+    React.useEffect(() => {
+        const t = setTimeout(() => {
+            if (
+                active_tab === BOT_BUILDER_TAB &&
+                Blockly?.derivWorkspace?.trashcan
+            ) {
+                const y = window.innerHeight - 250;
+
+                const x = is_drawer_open
+                    ? isDbotRTL()
+                        ? 380
+                        : window.innerWidth - 460
+                    : isDbotRTL()
+                      ? 20
+                      : window.innerWidth - 100;
+
+                Blockly.derivWorkspace.trashcan.setTrashcanPosition(
+                    x,
+                    y
+                );
+            }
+        }, 100);
+
+        return () => clearTimeout(t);
+    }, [active_tab, is_drawer_open]);
+
+    // WORKSPACE NAME
+    useEffect(() => {
+        if (dashboard_strategies.length > 0) {
+            const t = setTimeout(() => updateWorkspaceName());
+
+            return () => clearTimeout(t);
+        }
+    }, [dashboard_strategies, active_tab]);
+
+    // LOAD FREE AND PREMIUM BOT GROUPS
+    React.useEffect(() => {
+        const loadGroups = async (
+            groups: typeof FREE_BOT_GROUPS
+        ): Promise<TBotGroup[]> => {
+            const results = await Promise.all(
+                groups.map(async group => {
+                    const bots = (
+                        await Promise.all(
+                            group.files.map(async fileName => {
+                                try {
+                                    const r = await fetch(
+                                        `${BOT_ASSET_PATH}${fileName}`
+                                    );
+
+                                    if (!r.ok) return null;
+
+                                    return {
+                                        title: fileName
+                                            .replace(/\.xml$/i, '')
+                                            .replace(/_/g, ' '),
+                                        image: '',
+                                        filePath: `${BOT_ASSET_PATH}${fileName}`,
+                                        xmlContent: await r.text(),
+                                    } as TBot;
+                                } catch {
+                                    return null;
+                                }
+                            })
+                        )
+                    ).filter(
+                        (b): b is TBot => b !== null
+                    );
+
+                    return {
+                        label: group.label,
+                        bots,
+                    };
+                })
+            );
+
+            return results.filter(g => g.bots.length > 0);
+        };
+
+        loadGroups(FREE_BOT_GROUPS).then(setBotGroups);
+
+        loadGroups(PREMIUM_BOT_GROUPS).then(
+            setPremiumBotGroups
+        );
+    }, []);
+
+    // LOAD SELECTED BOT INTO BOT BUILDER
+    const handleBotClick = useCallback(
+        async (bot: TBot) => {
+            try {
+                const workspace = window.Blockly?.derivWorkspace;
+
+                if (!workspace) {
+                    return alert(
+                        'Workspace not ready. Please try again.'
+                    );
+                }
+
+                await load({
+                    block_string: bot.xmlContent,
+                    file_name: bot.title,
+                    workspace,
+                    from: save_types.GOOGLE_DRIVE,
+                    show_snackbar: true,
+                    drop_event: null,
+                    strategy_id: null,
+                    showIncompatibleStrategyDialog: () =>
+                        Promise.resolve(false),
+                });
+
+                setActiveTab(BOT_BUILDER_TAB);
+
+                onEntered?.();
+            } catch {
+                alert('Failed to load bot. Please try again.');
+            }
+        },
+        [setActiveTab, onEntered]
+    );
+
+    // QUICKBOT: LOAD CONFIGURATION INTO BOT BUILDER
+    const handleQuickBotLoad = useCallback(
+        async (config: any) => {
+            try {
+                const workspace = window.Blockly?.derivWorkspace;
+
+                if (!workspace) {
+                    throw new Error(
+                        'Bot Builder workspace is not ready. Open Bot Builder and try again.'
+                    );
+                }
+
+                const escapeXml = (value: any) =>
+                    String(value ?? '').replace(
+                        /[<>&'"]/g,
+                        char =>
+                            ({
+                                '<': '&lt;',
+                                '>': '&gt;',
+                                '&': '&amp;',
+                                "'": '&apos;',
+                                '"': '&quot;',
+                            })[char] || char
+                    );
+
+                const symbol = escapeXml(
+                    config.symbol || 'R_100'
+                );
+
+                const duration = Math.max(
+                    1,
+                    Math.floor(Number(config.ticks) || 1)
+                );
+
+                const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<xml xmlns="https://developers.google.com/blockly/xml">
+    <block type="trade_definition" x="100" y="100">
+        <field name="MARKET_LIST">volidx</field>
+        <field name="SUBMARKET_LIST">random</field>
+        <field name="SYMBOL_LIST">${symbol}</field>
+        <statement name="TRADE_OPTIONS">
+            <block type="trade_definition_tradeoptions">
+                <field name="DURATION_TYPE_LIST">ticks</field>
+                <field name="DURATION_VALUE">${duration}</field>
+                <field name="PREDICTION_VALUE">1</field>
+            </block>
+        </statement>
+    </block>
+</xml>`;
+
+                await load({
+                    block_string: xml,
+                    file_name: 'SK MARKETS QuickBot',
+                    workspace,
+                    from: save_types.GOOGLE_DRIVE,
+                    show_snackbar: true,
+                    drop_event: null,
+                    strategy_id: null,
+                    showIncompatibleStrategyDialog: () =>
+                        Promise.resolve(false),
+                });
+
+                setActiveTab(BOT_BUILDER_TAB);
+
+                onEntered?.();
+            } catch (error: any) {
+                alert(
+                    error?.message ||
+                        'Failed to load QuickBot into Bot Builder.'
+                );
+            }
+        },
+        [setActiveTab, onEntered]
+    );
+
+    // COPY TRADING
+    const updateEntry = (
+        id: number,
+        patch: Partial<TCopyEntry>
+    ) =>
+        setCopyEntries(p =>
+            p.map(e =>
+                e.id === id
+                    ? { ...e, ...patch }
+                    : e
+            )
+        );
+
+    const handleAddToken = () =>
+        setCopyEntries(p => [
+            ...p,
+            {
+                id: nextIdRef.current++,
+                token: '',
+                label: '',
+                minStake: '',
+                maxStake: '',
+                active: false,
+                status: null,
+            },
+        ]);
+
+    const handleRemoveEntry = async (
+        entry: TCopyEntry
+    ) => {
+        if (entry.active) {
+            try {
+                await api_base.api?.send({
+                    copy_stop: entry.token.trim(),
+                });
+            } catch {}
+        }
+
+        setCopyEntries(p =>
+            p.filter(e => e.id !== entry.id)
+        );
+    };
+
+    const handleToggleCopy = useCallback(
+        async (entry: TCopyEntry) => {
+            if (!entry.active) {
+                if (!entry.token.trim()) {
+                    return updateEntry(entry.id, {
+                        status: {
+                            type: 'error',
+                            message: 'Enter a Read-Only token first.',
+                        },
+                    });
+                }
+
+                updateEntry(entry.id, {
+                    status: {
+                        type: 'info',
+                        message: 'Connecting…',
+                    },
+                });
+
+                try {
+                    const req: any = {
+                        copy_start: entry.token.trim(),
+                    };
+
+                    if (entry.minStake) {
+                        req.min_trade_stake = Number(
+                            entry.minStake
+                        );
+                    }
+
+                    if (entry.maxStake) {
+                        req.max_trade_stake = Number(
+                            entry.maxStake
+                        );
+                    }
+
+                    const res = await api_base.api?.send(req);
+
+                    updateEntry(
+                        entry.id,
+                        res?.error
+                            ? {
+                                  status: {
+                                      type: 'error',
+                                      message: res.error.message,
+                                  },
+                              }
+                            : {
+                                  active: true,
+                                  status: {
+                                      type: 'success',
+                                      message: '✅ Copying active',
+                                  },
+                              }
+                    );
+                } catch (err: any) {
+                    updateEntry(entry.id, {
+                        status: {
+                            type: 'error',
+                            message: err?.message || 'Error',
+                        },
+                    });
+                }
+            } else {
+                updateEntry(entry.id, {
+                    status: {
+                        type: 'info',
+                        message: 'Stopping…',
+                    },
+                });
+
+                try {
+                    const res = await api_base.api?.send({
+                        copy_stop: entry.token.trim(),
+                    });
+
+                    updateEntry(
+                        entry.id,
+                        res?.error
+                            ? {
+                                  status: {
+                                      type: 'error',
+                                      message: res.error.message,
+                                  },
+                              }
+                            : {
+                                  active: false,
+                                  status: {
+                                      type: 'info',
+                                      message: 'Stopped.',
+                                  },
+                              }
+                    );
+                } catch (err: any) {
+                    updateEntry(entry.id, {
+                        status: {
+                            type: 'error',
+                            message: err?.message || 'Error',
+                        },
+                    });
+                }
+            }
+        },
+        []
+    );
+
+    // TAB CHANGE
+    const handleTabChange = React.useCallback(
+        (tab_index: number) => {
+            setActiveTab(tab_index);
+
+            const el =
+                TAB_IDS[tab_index] &&
+                document.getElementById(
+                    TAB_IDS[tab_index]
+                );
+
+            if (el) {
+                setTimeout(() => {
+                    el.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'center',
+                        inline: 'center',
+                    });
+                }, 10);
+            }
+        },
+        []
+    );
+
+    // DERIV LOGIN
+    const handleLoginGeneration = async () => {
+        const url = await generateOAuthURL();
+
+        if (url) window.location.replace(url);
+    };
+
+    if (isWelcomeVisible) {
+        return (
+            <WelcomeScreen
+                onContinue={() =>
+                    setIsWelcomeVisible(false)
+                }
+            />
+        );
     }
-}, []);
 
-const handleLoginGeneration = async () => {
-    const url = await generateOAuthURL();
-    if (url) window.location.replace(url);
-};
+    const shownGroups =
+        bot_type === 'free'
+            ? botGroups
+            : premiumBotGroups;
 
-if (isWelcomeVisible) {
-    return <WelcomeScreen onContinue={() => setIsWelcomeVisible(false)} />;
-}
-
-const shownGroups = bot_type === 'free' ? botGroups : premiumBotGroups;
-
-return (
-    <React.Fragment>
-        <div
-            style={{
-                display: 'flex',
-                gap: 8,
-                justifyContent: 'center',
-                alignItems: 'center',
-                position: 'fixed',
-                top: 6,
-                left: '50%',
-                transform: 'translateX(-50%)',
-                zIndex: 10000,
-            }}
-        >
-            <button
-                onClick={() => setShowSocials(!showSocials)}
+    return (
+        <React.Fragment>
+            {/* SOCIAL LINKS */}
+            <div
                 style={{
-                    padding: '6px 14px',
-                    borderRadius: 999,
-                    background: '#00c853',
-                    color: '#04150a',
-                    border: 0,
-                    fontWeight: 900,
-                    cursor: 'pointer',
+                    display: 'flex',
+                    gap: 8,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    position: 'fixed',
+                    top: 6,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    zIndex: 10000,
                 }}
             >
-                Socials ▾
-            </button>
+                <button
+                    onClick={() =>
+                        setShowSocials(!showSocials)
+                    }
+                    style={{
+                        padding: '6px 14px',
+                        borderRadius: 999,
+                        background: '#00c853',
+                        color: '#04150a',
+                        border: 0,
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                    }}
+                >
+                    Socials ▾
+                </button>
 
-            {showSocials &&
-                SOCIAL_LINKS.map(s => (
-                    <a
-                        key={s.label}
-                        href={s.href}
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{
-                            padding: '6px 12px',
-                            borderRadius: 999,
-                            background: '#111827',
-                            color: '#fff',
-                            textDecoration: 'none',
-                            fontSize: 13,
-                            fontWeight: 700,
-                        }}
-                    >
-                        {s.label}
-                    </a>
-                ))}
-        </div>
+                {showSocials &&
+                    SOCIAL_LINKS.map(s => (
+                        <a
+                            key={s.label}
+                            href={s.href}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{
+                                padding: '6px 12px',
+                                borderRadius: 999,
+                                background: '#111827',
+                                color: '#fff',
+                                textDecoration: 'none',
+                                fontSize: 13,
+                                fontWeight: 700,
+                            }}
+                        >
+                            {s.label}
+                        </a>
+                    ))}
+            </div>
 
-        <button
-            onClick={() => setShowAI(true)}
-            style={{
-                position: 'fixed',
-                bottom: 18,
-                left: '50%',
-                transform: 'translateX(-50%)',
-                zIndex: 10001,
-                width: 64,
-                height: 64,
-                borderRadius: '50%',
-                border: 0,
-                background: 'linear-gradient(135deg,#a855f7,#6366f1)',
-                color: '#fff',
-                fontSize: 22,
-                fontWeight: 900,
-                cursor: 'pointer',
-                boxShadow: '0 0 24px #a855f7',
-            }}
-        >
-            AI
-        </button>
-
-        {/* AI SCANNER MODAL */}
-        {showAI && (
-            <div
-                onClick={() => setShowAI(false)}
+            {/* AI BUTTON */}
+            <button
+                onClick={() => setShowAI(true)}
                 style={{
                     position: 'fixed',
-                    inset: 0,
-                    zIndex: 10002,
-                    background: 'rgba(0,0,0,0.85)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: 16,
+                    bottom: 18,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    zIndex: 10001,
+                    width: 64,
+                    height: 64,
+                    borderRadius: '50%',
+                    border: 0,
+                    background:
+                        'linear-gradient(135deg,#a855f7,#6366f1)',
+                    color: '#fff',
+                    fontSize: 22,
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    boxShadow: '0 0 24px #a855f7',
                 }}
             >
+                AI
+            </button>
+
+            {/* AI SCANNER MODAL */}
+            {showAI && (
                 <div
-                    onClick={event => event.stopPropagation()}
+                    onClick={() => setShowAI(false)}
                     style={{
-                        width: 'min(560px,100%)',
-                        background: '#020617',
-                        color: '#fff',
-                        border: '1px solid #164e63',
-                        borderRadius: 16,
-                        padding: 20,
+                        position: 'fixed',
+                        inset: 0,
+                        zIndex: 10002,
+                        background: 'rgba(0,0,0,0.85)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: 16,
                     }}
                 >
                     <div
+                        onClick={event =>
+                            event.stopPropagation()
+                        }
                         style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
+                            width: 'min(560px,100%)',
+                            background: '#020617',
+                            color: '#fff',
+                            border: '1px solid #164e63',
+                            borderRadius: 16,
+                            padding: 20,
                         }}
                     >
-                        <h2>🧠 AI Scanner</h2>
-
-                        <button
-                            onClick={() => setShowAI(false)}
+                        <div
                             style={{
-                                background: 'none',
-                                border: 0,
-                                color: '#fff',
-                                fontSize: 22,
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                            }}
+                        >
+                            <h2>🧠 AI Scanner</h2>
+
+                            <button
+                                onClick={() =>
+                                    setShowAI(false)
+                                }
+                                style={{
+                                    background: 'none',
+                                    border: 0,
+                                    color: '#fff',
+                                    fontSize: 22,
+                                    cursor: 'pointer',
+                                }}
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        <div
+                            onClick={() => {
+                                setShowAI(false);
+                                handleTabChange(6);
+                            }}
+                            style={{
+                                border: '1px solid #334155',
+                                borderRadius: 12,
+                                padding: 16,
+                                marginBottom: 12,
                                 cursor: 'pointer',
                             }}
                         >
-                            ✕
-                        </button>
-                    </div>
-
-                    <div
-                        onClick={() => {
-                            setShowAI(false);
-                            handleTabChange(6);
-                        }}
-                        style={{
-                            border: '1px solid #334155',
-                            borderRadius: 12,
-                            padding: 16,
-                            marginBottom: 12,
-                            cursor: 'pointer',
-                        }}
-                    >
-                        <small>01 · ENTRY</small>
-                        <h3>Entry Scanner</h3>
-                        <p>Find the market. Load the settings into your bot.</p>
-                    </div>
-
-                    <div
-                        onClick={() => {
-                            setShowAI(false);
-                            handleTabChange(7);
-                        }}
-                        style={{
-                            border: '1px solid #b45309',
-                            borderRadius: 12,
-                            padding: 16,
-                            cursor: 'pointer',
-                        }}
-                    >
-                        <small>02 · PRO</small>
-                        <h3>Pro AI</h3>
-                        <p>Auto trading with smart recovery selection.</p>
-                    </div>
-                </div>
-            </div>
-        )}
-
-        <div className="main">
-            <div
-                className={classNames('main__container', {
-                    'main__container--active':
-                        active_tour && active_tab === DASHBOARD && !isDesktop,
-                })}
-            >
-                <div>
-                    {!isDesktop && left_tab_shadow && (
-                        <span className="tabs-shadow tabs-shadow--left" />
-                    )}
-
-                    <Tabs
-                        active_index={active_tab}
-                        className="main__tabs"
-                        onTabItemClick={handleTabChange}
-                        top
-                    >
-                        <div
-                            label={
-                                <>
-                                    <DashboardIcon />
-                                    <Localize i18n_default_text="Dashboard" />
-                                </>
-                            }
-                            id="id-dbot-dashboard"
-                        >
-                            <Dashboard handleTabChange={handleTabChange} />
+                            <small>01 · ENTRY</small>
+                            <h3>Entry Scanner</h3>
+                            <p>
+                                Find the market. Load the settings
+                                into your bot.
+                            </p>
                         </div>
 
-                        {/* FREE AND PREMIUM BOTS */}
                         <div
-                            label={
-                                <>
-                                    <FreeBotsIcon />
-                                    <Localize i18n_default_text="Free Bots" />
-                                </>
-                            }
-                            id="id-free-bots"
+                            onClick={() => {
+                                setShowAI(false);
+                                handleTabChange(7);
+                            }}
+                            style={{
+                                border: '1px solid #b45309',
+                                borderRadius: 12,
+                                padding: 16,
+                                cursor: 'pointer',
+                            }}
                         >
-                            <div className="free-bots">
-                                <h2 className="free-bots__heading">
-                                    <Localize i18n_default_text="Bots" />
-                                </h2>
+                            <small>02 · PRO</small>
+                            <h3>Pro AI</h3>
+                            <p>
+                                Auto trading with smart recovery
+                                selection.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            )}
 
-                                <div
-                                    style={{
-                                        display: 'flex',
-                                        gap: 10,
-                                        justifyContent: 'center',
-                                        margin: '16px 0 24px',
-                                        flexWrap: 'wrap',
-                                    }}
-                                >
-                                    <button
-                                        onClick={() => setBotType('free')}
+            {/* MAIN APPLICATION */}
+            <div className="main">
+                <div
+                    className={classNames(
+                        'main__container',
+                        {
+                            'main__container--active':
+                                active_tour &&
+                                active_tab === DASHBOARD &&
+                                !isDesktop,
+                        }
+                    )}
+                >
+                    <div>
+                        {!isDesktop && left_tab_shadow && (
+                            <span className="tabs-shadow tabs-shadow--left" />
+                        )}
+
+                        <Tabs
+                            active_index={active_tab}
+                            className="main__tabs"
+                            onTabItemClick={handleTabChange}
+                            top
+                        >
+                            {/* DASHBOARD */}
+                            <div
+                                label={
+                                    <>
+                                        <DashboardIcon />
+                                        <Localize i18n_default_text="Dashboard" />
+                                    </>
+                                }
+                                id="id-dbot-dashboard"
+                            >
+                                <Dashboard
+                                    handleTabChange={handleTabChange}
+                                />
+                            </div>
+
+                            {/* FREE AND PREMIUM BOTS */}
+                            <div
+                                label={
+                                    <>
+                                        <FreeBotsIcon />
+                                        <Localize i18n_default_text="Free Bots" />
+                                    </>
+                                }
+                                id="id-free-bots"
+                            >
+                                <div className="free-bots">
+                                    <h2 className="free-bots__heading">
+                                        <Localize i18n_default_text="Bots" />
+                                    </h2>
+
+                                    <div
                                         style={{
-                                            padding: '12px 28px',
-                                            borderRadius: 999,
-                                            border: '1px solid #00c853',
-                                            cursor: 'pointer',
-                                            fontWeight: 900,
-                                            background:
-                                                bot_type === 'free'
-                                                    ? '#00c853'
-                                                    : 'transparent',
-                                            color:
-                                                bot_type === 'free'
-                                                    ? '#04150a'
-                                                    : '#00e676',
+                                            display: 'flex',
+                                            gap: 10,
+                                            justifyContent: 'center',
+                                            margin: '16px 0 24px',
+                                            flexWrap: 'wrap',
                                         }}
                                     >
-                                        Free Bots
-                                    </button>
+                                        <button
+                                            onClick={() =>
+                                                setBotType('free')
+                                            }
+                                            style={{
+                                                padding: '12px 28px',
+                                                borderRadius: 999,
+                                                border: '1px solid #00c853',
+                                                cursor: 'pointer',
+                                                fontWeight: 900,
+                                                background:
+                                                    bot_type === 'free'
+                                                        ? '#00c853'
+                                                        : 'transparent',
+                                                color:
+                                                    bot_type === 'free'
+                                                        ? '#04150a'
+                                                        : '#00e676',
+                                            }}
+                                        >
+                                            Free Bots
+                                        </button>
 
-                                    <button
-                                        onClick={() => setBotType('premium')}
-                                        style={{
-                                            padding: '12px 28px',
-                                            borderRadius: 999,
-                                            border: '1px solid #f5c518',
-                                            cursor: 'pointer',
-                                            fontWeight: 900,
-                                            background:
-                                                bot_type === 'premium'
-                                                    ? '#f5c518'
-                                                    : 'transparent',
-                                            color:
-                                                bot_type === 'premium'
-                                                    ? '#1a1400'
-                                                    : '#f5c518',
-                                        }}
-                                    >
-                                        Premium Bots
-                                    </button>
-                                </div>
+                                        <button
+                                            onClick={() =>
+                                                setBotType('premium')
+                                            }
+                                            style={{
+                                                padding: '12px 28px',
+                                                borderRadius: 999,
+                                                border: '1px solid #f5c518',
+                                                cursor: 'pointer',
+                                                fontWeight: 900,
+                                                background:
+                                                    bot_type === 'premium'
+                                                        ? '#f5c518'
+                                                        : 'transparent',
+                                                color:
+                                                    bot_type === 'premium'
+                                                        ? '#1a1400'
+                                                        : '#f5c518',
+                                            }}
+                                        >
+                                            Premium Bots
+                                        </button>
+                                    </div>
 
-                                <div className="free-bots__content-wrapper">
-                                    {!!myBots.length && (
-                                        <div className="free-bots__group">
-                                            <h3 className="free-bots__group-label">
-                                                Shared Bots
-                                            </h3>
-
-                                            <ul className="free-bots__content">
-                                                {myBots.map(bot => (
-                                                    <li
-                                                        className="free-bot"
-                                                        key={bot.filePath}
-                                                        onClick={() =>
-                                                            handleBotClick(bot)
-                                                        }
-                                                    >
-                                                        <div className="free-bot__details">
-                                                            <h3 className="free-bot__title">
-                                                                {bot.title}
-                                                            </h3>
-                                                            <div className="free-bot__description">
-                                                                Uploaded bot
-                                                            </div>
-                                                        </div>
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </div>
-                                    )}
-
-                                    {shownGroups.length ? (
-                                        shownGroups.map(group => (
-                                            <div
-                                                className="free-bots__group"
-                                                key={group.label}
-                                            >
+                                    <div className="free-bots__content-wrapper">
+                                        {!!myBots.length && (
+                                            <div className="free-bots__group">
                                                 <h3 className="free-bots__group-label">
-                                                    {group.label}
+                                                    Shared Bots
                                                 </h3>
 
                                                 <ul className="free-bots__content">
-                                                    {group.bots.map(bot => (
+                                                    {myBots.map(bot => (
                                                         <li
                                                             className="free-bot"
                                                             key={bot.filePath}
                                                             onClick={() =>
-                                                                handleBotClick(bot)
+                                                                handleBotClick(
+                                                                    bot
+                                                                )
                                                             }
                                                         >
                                                             <div className="free-bot__details">
                                                                 <h3 className="free-bot__title">
                                                                     {bot.title}
                                                                 </h3>
+
                                                                 <div className="free-bot__description">
-                                                                    <Localize i18n_default_text="Quick-load XML" />
+                                                                    Uploaded bot
                                                                 </div>
                                                             </div>
                                                         </li>
                                                     ))}
                                                 </ul>
                                             </div>
-                                        ))
-                                    ) : (
-                                        <div className="free-bots__empty">
-                                            Loading bots…
-                                        </div>
-                                    )}
+                                        )}
+
+                                        {shownGroups.length ? (
+                                            shownGroups.map(group => (
+                                                <div
+                                                    className="free-bots__group"
+                                                    key={group.label}
+                                                >
+                                                    <h3 className="free-bots__group-label">
+                                                        {group.label}
+                                                    </h3>
+
+                                                    <ul className="free-bots__content">
+                                                        {group.bots.map(bot => (
+                                                            <li
+                                                                className="free-bot"
+                                                                key={bot.filePath}
+                                                                onClick={() =>
+                                                                    handleBotClick(
+                                                                        bot
+                                                                    )
+                                                                }
+                                                            >
+                                                                <div className="free-bot__details">
+                                                                    <h3 className="free-bot__title">
+                                                                        {bot.title}
+                                                                    </h3>
+
+                                                                    <div className="free-bot__description">
+                                                                        <Localize i18n_default_text="Quick-load XML" />
+                                                                    </div>
+                                                                </div>
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            ))
+                                        ) : (
+                                            <div className="free-bots__empty">
+                                                Loading bots…
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
-                        </div>
 
-                        <div
-                            label={
-                                <>
-                                    <BotBuilderIcon />
-                                    <Localize i18n_default_text="Bot Builder" />
-                                </>
-                            }
-                            id="id-bot-builder"
-                        />
-
-                        <div
-                            label={
-                                <>
-                                    <QuickBotIcon />
-                                    <Localize i18n_default_text="Quick Bot" />
-                                </>
-                            }
-                            id="id-quick-bot"
-                        >
-                            <QuickBot />
-                        </div>
-
-                        <div
-                            label={
-                                <>
-                                    <QuickBotIcon />
-                                    <Localize i18n_default_text="Speedbot" />
-                                </>
-                            }
-                            id="id-speedbot"
-                        >
-                            <SpeedBot />
-                        </div>
-
-                        <div
-                            label={
-                                <>
-                                    <AnalysisToolIcon />
-                                    <Localize i18n_default_text="Analysis Tool" />
-                                </>
-                            }
-                            id="id-analysis-tool"
-                        >
-                            <DigitAnalysis />
-                        </div>
-
-                        <div
-                            label={
-                                <>
-                                    <AnalysisToolIcon />
-                                    <Localize i18n_default_text="AI Scanner" />
-                                </>
-                            }
-                            id="id-scanner"
-                        >
-                            <EntryScanner />
-                        </div>
-
-                        <div
-                            label={
-                                <>
-                                    <QuickBotIcon />
-                                    <Localize i18n_default_text="Pro AI" />
-                                </>
-                            }
-                            id="id-auto-trading"
-                        >
-                            <AutoTrader />
-                        </div>
-
-                        <div
-                            label={
-                                <>
-                                    <BulkTradingIcon />
-                                    <Localize i18n_default_text="Bulk Trading" />
-                                </>
-                            }
-                            id="id-bulk-trading"
-                        >
-                            <BulkTrader />
-                        </div>
-
-                        <div
-                            label={
-                                <>
-                                    <HedgingIcon />
-                                    <Localize i18n_default_text="Hedging Tool" />
-                                </>
-                            }
-                            id="id-hedging-tool"
-                        >
-                            <HedgingTool />
-                        </div>
-
-                        <div
-                            label={
-                                <>
-                                    <TradingHubIcon />
-                                    <Localize i18n_default_text="Trading Hub" />
-                                </>
-                            }
-                            id="id-trading-hub"
-                        >
-                            <div className="dashboard__chart-wrapper">
-                                <iframe
-                                    src="https://mekop.netlify.app"
-                                    width="100%"
-                                    height={600}
-                                    title="Trading Hub"
-                                    frameBorder={0}
-                                    style={{ border: 'none' }}
-                                />
-                            </div>
-                        </div>
-
-                        <div
-                            label={
-                                <>
-                                    <DTraderIcon />
-                                    <Localize i18n_default_text="Manual Trader" />
-                                </>
-                            }
-                            id="id-dtrader"
-                        >
+                            {/* BOT BUILDER */}
                             <div
-                                style={{
-                                    width: '100%',
-                                    height: 'calc(100vh - 56px)',
-                                    overflow: 'hidden',
-                                    position: 'relative',
-                                }}
+                                label={
+                                    <>
+                                        <BotBuilderIcon />
+                                        <Localize i18n_default_text="Bot Builder" />
+                                    </>
+                                }
+                                id="id-bot-builder"
+                            />
+
+                            {/* QUICK BOT */}
+                            <div
+                                label={
+                                    <>
+                                        <QuickBotIcon />
+                                        <Localize i18n_default_text="Quick Bot" />
+                                    </>
+                                }
+                                id="id-quick-bot"
                             >
-                                <iframe
-                                    src="https://ddtrader.netlify.app/"
-                                    width="100%"
-                                    style={{
-                                        border: 'none',
-                                        display: 'block',
-                                        position: 'absolute',
-                                        top: '-60px',
-                                        left: 0,
-                                        height: 'calc(100% + 60px)',
-                                    }}
-                                    title="Manual Trader"
-                                    frameBorder={0}
-                                    allow="clipboard-read; clipboard-write"
+                                <QuickBot
+                                    onLoadToBuilder={handleQuickBotLoad}
                                 />
                             </div>
-                        </div>
 
-                        <div
-                            label={
-                                <>
-                                    <SignalsIcon />
-                                    <Localize i18n_default_text="Signals" />
-                                </>
-                            }
-                            id="id-signals"
-                        >
-                            <ScannerTool title="📡 Signals" />
-                        </div>
+                            {/* SPEEDBOT */}
+                            <div
+                                label={
+                                    <>
+                                        <QuickBotIcon />
+                                        <Localize i18n_default_text="Speedbot" />
+                                    </>
+                                }
+                                id="id-speedbot"
+                            >
+                                <SpeedBot />
+                            </div>
 
-                        <div
-                            label={
-                                <>
-                                    <ChartsIcon />
-                                    <Localize i18n_default_text="Charts" />
-                                </>
-                            }
-                            id={
-                                is_chart_modal_visible ||
-                                is_trading_view_modal_visible
-                                    ? 'id-charts--disabled'
-                                    : 'id-charts'
-                            }
-                        >
-                            <Suspense
-                                fallback={
-                                    <ChunkLoader
-                                        message={localize(
-                                            'Please wait, loading chart...'
-                                        )}
+                            {/* ANALYSIS TOOL */}
+                            <div
+                                label={
+                                    <>
+                                        <AnalysisToolIcon />
+                                        <Localize i18n_default_text="Analysis Tool" />
+                                    </>
+                                }
+                                id="id-analysis-tool"
+                            >
+                                <DigitAnalysis />
+                            </div>
+
+                            {/* AI SCANNER */}
+                            <div
+                                label={
+                                    <>
+                                        <AnalysisToolIcon />
+                                        <Localize i18n_default_text="AI Scanner" />
+                                    </>
+                                }
+                                id="id-scanner"
+                            >
+                                <EntryScanner />
+                            </div>
+
+                            {/* PRO AI */}
+                            <div
+                                label={
+                                    <>
+                                        <QuickBotIcon />
+                                        <Localize i18n_default_text="Pro AI" />
+                                    </>
+                                }
+                                id="id-auto-trading"
+                            >
+                                <AutoTrader />
+                            </div>
+
+                            {/* BULK TRADING */}
+                            <div
+                                label={
+                                    <>
+                                        <BulkTradingIcon />
+                                        <Localize i18n_default_text="Bulk Trading" />
+                                    </>
+                                }
+                                id="id-bulk-trading"
+                            >
+                                <BulkTrader />
+                            </div>
+
+                            {/* HEDGING TOOL */}
+                            <div
+                                label={
+                                    <>
+                                        <HedgingIcon />
+                                        <Localize i18n_default_text="Hedging Tool" />
+                                    </>
+                                }
+                                id="id-hedging-tool"
+                            >
+                                <HedgingTool />
+                            </div>
+
+                            {/* TRADING HUB */}
+                            <div
+                                label={
+                                    <>
+                                        <TradingHubIcon />
+                                        <Localize i18n_default_text="Trading Hub" />
+                                    </>
+                                }
+                                id="id-trading-hub"
+                            >
+                                <div className="dashboard__chart-wrapper">
+                                    <iframe
+                                        src="https://mekop.netlify.app"
+                                        width="100%"
+                                        height={600}
+                                        title="Trading Hub"
+                                        frameBorder={0}
+                                        style={{ border: 'none' }}
                                     />
+                                </div>
+                            </div>
+
+                            {/* MANUAL TRADER */}
+                            <div
+                                label={
+                                    <>
+                                        <DTraderIcon />
+                                        <Localize i18n_default_text="Manual Trader" />
+                                    </>
+                                }
+                                id="id-dtrader"
+                            >
+                                <div
+                                    style={{
+                                        width: '100%',
+                                        height: 'calc(100vh - 56px)',
+                                        overflow: 'hidden',
+                                        position: 'relative',
+                                    }}
+                                >
+                                    <iframe
+                                        src="https://ddtrader.netlify.app/"
+                                        width="100%"
+                                        style={{
+                                            border: 'none',
+                                            display: 'block',
+                                            position: 'absolute',
+                                            top: '-60px',
+                                            left: 0,
+                                            height: 'calc(100% + 60px)',
+                                        }}
+                                        title="Manual Trader"
+                                        frameBorder={0}
+                                        allow="clipboard-read; clipboard-write"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* SIGNALS */}
+                            <div
+                                label={
+                                    <>
+                                        <SignalsIcon />
+                                        <Localize i18n_default_text="Signals" />
+                                    </>
+                                }
+                                id="id-signals"
+                            >
+                                <ScannerTool title="📡 Signals" />
+                            </div>
+
+                            {/* CHARTS */}
+                            <div
+                                label={
+                                    <>
+                                        <ChartsIcon />
+                                        <Localize i18n_default_text="Charts" />
+                                    </>
+                                }
+                                id={
+                                    is_chart_modal_visible ||
+                                    is_trading_view_modal_visible
+                                        ? 'id-charts--disabled'
+                                        : 'id-charts'
                                 }
                             >
-                                <ChartWrapper show_digits_stats={false} />
-                            </Suspense>
-                        </div>
-
-                        {/* COPY TRADING */}
-                        <div
-                            label={
-                                <>
-                                    <CopyTradingIcon />
-                                    <Localize i18n_default_text="Copy Trading" />
-                                </>
-                            }
-                            id="id-copy-trading"
-                        >
-                            <div className="copy-trading">
-                                <div className="copy-trading__header">
-                                    <div>
-                                        <h2 className="copy-trading__heading">
-                                            Copy Trading
-                                        </h2>
-                                        <p className="copy-trading__description">
-                                            Login Real to copy Demo trader to
-                                            Real. Set min/max stake to control
-                                            size.
-                                        </p>
-                                    </div>
-
-                                    <button
-                                        className="copy-trading__add-btn"
-                                        onClick={handleAddToken}
-                                    >
-                                        + Add Trader
-                                    </button>
-                                </div>
-
-                                <div className="copy-trading__entries">
-                                    {copyEntries.map((entry, idx) => (
-                                        <div
-                                            key={entry.id}
-                                            className={`copy-trading__entry ${
-                                                entry.active
-                                                    ? 'copy-trading__entry--active'
-                                                    : ''
-                                            }`}
-                                        >
-                                            <div className="copy-trading__entry-header">
-                                                <span className="copy-trading__entry-num">
-                                                    Trader {idx + 1}
-                                                </span>
-
-                                                {entry.active && (
-                                                    <span className="copy-trading__live-dot" />
-                                                )}
-
-                                                {copyEntries.length > 1 && (
-                                                    <button
-                                                        className="copy-trading__remove-btn"
-                                                        onClick={() =>
-                                                            handleRemoveEntry(
-                                                                entry
-                                                            )
-                                                        }
-                                                    >
-                                                        ✕
-                                                    </button>
-                                                )}
-                                            </div>
-
-                                            <input
-                                                className="copy-trading__token-input"
-                                                type="password"
-                                                placeholder="Read-Only API token"
-                                                value={entry.token}
-                                                onChange={e =>
-                                                    updateEntry(entry.id, {
-                                                        token: e.target.value,
-                                                    })
-                                                }
-                                                disabled={entry.active}
-                                                autoComplete="off"
-                                            />
-
-                                            <input
-                                                className="copy-trading__label-input"
-                                                type="text"
-                                                placeholder="Label (optional)"
-                                                value={entry.label}
-                                                onChange={e =>
-                                                    updateEntry(entry.id, {
-                                                        label: e.target.value,
-                                                    })
-                                                }
-                                                disabled={entry.active}
-                                            />
-
-                                            <input
-                                                className="copy-trading__label-input"
-                                                type="number"
-                                                min="0"
-                                                step="0.01"
-                                                placeholder="Min stake (optional)"
-                                                value={entry.minStake}
-                                                onChange={e =>
-                                                    updateEntry(entry.id, {
-                                                        minStake: e.target.value,
-                                                    })
-                                                }
-                                                disabled={entry.active}
-                                            />
-
-                                            <input
-                                                className="copy-trading__label-input"
-                                                type="number"
-                                                min="0"
-                                                step="0.01"
-                                                placeholder="Max stake (optional)"
-                                                value={entry.maxStake}
-                                                onChange={e =>
-                                                    updateEntry(entry.id, {
-                                                        maxStake: e.target.value,
-                                                    })
-                                                }
-                                                disabled={entry.active}
-                                            />
-
-                                            <div className="copy-trading__entry-footer">
-                                                {entry.status && (
-                                                    <span
-                                                        className={`copy-trading__status copy-trading__status--${entry.status.type}`}
-                                                    >
-                                                        {entry.status.message}
-                                                    </span>
-                                                )}
-
-                                                <button
-                                                    className={`copy-trading__action-btn ${
-                                                        entry.active
-                                                            ? 'copy-trading__action-btn--stop'
-                                                            : 'copy-trading__action-btn--start'
-                                                    }`}
-                                                    onClick={() =>
-                                                        handleToggleCopy(entry)
-                                                    }
-                                                    disabled={
-                                                        !entry.token.trim() &&
-                                                        !entry.active
-                                                    }
-                                                >
-                                                    {entry.active
-                                                        ? 'Stop'
-                                                        : 'Start Copying'}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div
-                            label={
-                                <>
-                                    <SignalsIcon />
-                                    <Localize i18n_default_text="Journal" />
-                                </>
-                            }
-                            id="id-journal"
-                        >
-                            <JournalTool />
-                        </div>
-
-                        <div
-                            label={
-                                <>
-                                    <TutorialsIcon />
-                                    <Localize i18n_default_text="Tutorials" />
-                                </>
-                            }
-                            id="id-tutorials"
-                        >
-                            <div className="tutorials-wrapper">
                                 <Suspense
                                     fallback={
                                         <ChunkLoader
                                             message={localize(
-                                                'Please wait, loading tutorials...'
+                                                'Please wait, loading chart...'
                                             )}
                                         />
                                     }
                                 >
-                                    <Tutorial
-                                        handleTabChange={handleTabChange}
+                                    <ChartWrapper
+                                        show_digits_stats={false}
                                     />
                                 </Suspense>
                             </div>
-                        </div>
-                    </Tabs>
 
-                    {!isDesktop && right_tab_shadow && (
-                        <span className="tabs-shadow tabs-shadow--right" />
-                    )}
+                            {/* COPY TRADING */}
+                            <div
+                                label={
+                                    <>
+                                        <CopyTradingIcon />
+                                        <Localize i18n_default_text="Copy Trading" />
+                                    </>
+                                }
+                                id="id-copy-trading"
+                            >
+                                <div className="copy-trading">
+                                    <div className="copy-trading__header">
+                                        <div>
+                                            <h2 className="copy-trading__heading">
+                                                Copy Trading
+                                            </h2>
+
+                                            <p className="copy-trading__description">
+                                                Login Real to copy Demo trader
+                                                to Real. Set min/max stake to
+                                                control size.
+                                            </p>
+                                        </div>
+
+                                        <button
+                                            className="copy-trading__add-btn"
+                                            onClick={handleAddToken}
+                                        >
+                                            + Add Trader
+                                        </button>
+                                    </div>
+
+                                    <div className="copy-trading__entries">
+                                        {copyEntries.map(
+                                            (entry, idx) => (
+                                                <div
+                                                    key={entry.id}
+                                                    className={`copy-trading__entry ${
+                                                        entry.active
+                                                            ? 'copy-trading__entry--active'
+                                                            : ''
+                                                    }`}
+                                                >
+                                                    <div className="copy-trading__entry-header">
+                                                        <span className="copy-trading__entry-num">
+                                                            Trader {idx + 1}
+                                                        </span>
+
+                                                        {entry.active && (
+                                                            <span className="copy-trading__live-dot" />
+                                                        )}
+
+                                                        {copyEntries.length >
+                                                            1 && (
+                                                            <button
+                                                                className="copy-trading__remove-btn"
+                                                                onClick={() =>
+                                                                    handleRemoveEntry(
+                                                                        entry
+                                                                    )
+                                                                }
+                                                            >
+                                                                ✕
+                                                            </button>
+                                                        )}
+                                                    </div>
+
+                                                    <input
+                                                        className="copy-trading__token-input"
+                                                        type="password"
+                                                        placeholder="Read-Only API token"
+                                                        value={entry.token}
+                                                        onChange={e =>
+                                                            updateEntry(
+                                                                entry.id,
+                                                                {
+                                                                    token: e
+                                                                        .target
+                                                                        .value,
+                                                                }
+                                                            )
+                                                        }
+                                                        disabled={
+                                                            entry.active
+                                                        }
+                                                        autoComplete="off"
+                                                    />
+
+                                                    <input
+                                                        className="copy-trading__label-input"
+                                                        type="text"
+                                                        placeholder="Label (optional)"
+                                                        value={entry.label}
+                                                        onChange={e =>
+                                                            updateEntry(
+                                                                entry.id,
+                                                                {
+                                                                    label: e
+                                                                        .target
+                                                                        .value,
+                                                                }
+                                                            )
+                                                        }
+                                                        disabled={
+                                                            entry.active
+                                                        }
+                                                    />
+
+                                                    <input
+                                                        className="copy-trading__label-input"
+                                                        type="number"
+                                                        min="0"
+                                                        step="0.01"
+                                                        placeholder="Min stake (optional)"
+                                                        value={entry.minStake}
+                                                        onChange={e =>
+                                                            updateEntry(
+                                                                entry.id,
+                                                                {
+                                                                    minStake:
+                                                                        e.target
+                                                                            .value,
+                                                                }
+                                                            )
+                                                        }
+                                                        disabled={
+                                                            entry.active
+                                                        }
+                                                    />
+
+                                                    <input
+                                                        className="copy-trading__label-input"
+                                                        type="number"
+                                                        min="0"
+                                                        step="0.01"
+                                                        placeholder="Max stake (optional)"
+                                                        value={entry.maxStake}
+                                                        onChange={e =>
+                                                            updateEntry(
+                                                                entry.id,
+                                                                {
+                                                                    maxStake:
+                                                                        e.target
+                                                                            .value,
+                                                                }
+                                                            )
+                                                        }
+                                                        disabled={
+                                                            entry.active
+                                                        }
+                                                    />
+
+                                                    <div className="copy-trading__entry-footer">
+                                                        {entry.status && (
+                                                            <span
+                                                                className={`copy-trading__status copy-trading__status--${entry.status.type}`}
+                                                            >
+                                                                {
+                                                                    entry.status
+                                                                        .message
+                                                                }
+                                                            </span>
+                                                        )}
+
+                                                        <button
+                                                            className={`copy-trading__action-btn ${
+                                                                entry.active
+                                                                    ? 'copy-trading__action-btn--stop'
+                                                                    : 'copy-trading__action-btn--start'
+                                                            }`}
+                                                            onClick={() =>
+                                                                handleToggleCopy(
+                                                                    entry
+                                                                )
+                                                            }
+                                                            disabled={
+                                                                !entry.token.trim() &&
+                                                                !entry.active
+                                                            }
+                                                        >
+                                                            {entry.active
+                                                                ? 'Stop'
+                                                                : 'Start Copying'}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* JOURNAL */}
+                            <div
+                                label={
+                                    <>
+                                        <SignalsIcon />
+                                        <Localize i18n_default_text="Journal" />
+                                    </>
+                                }
+                                id="id-journal"
+                            >
+                                <JournalTool />
+                            </div>
+
+                            {/* TUTORIALS */}
+                            <div
+                                label={
+                                    <>
+                                        <TutorialsIcon />
+                                        <Localize i18n_default_text="Tutorials" />
+                                    </>
+                                }
+                                id="id-tutorials"
+                            >
+                                <div className="tutorials-wrapper">
+                                    <Suspense
+                                        fallback={
+                                            <ChunkLoader
+                                                message={localize(
+                                                    'Please wait, loading tutorials...'
+                                                )}
+                                            />
+                                        }
+                                    >
+                                        <Tutorial
+                                            handleTabChange={
+                                                handleTabChange
+                                            }
+                                        />
+                                    </Suspense>
+                                </div>
+                            </div>
+                        </Tabs>
+
+                        {!isDesktop && right_tab_shadow && (
+                            <span className="tabs-shadow tabs-shadow--right" />
+                        )}
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <DesktopWrapper>
-            <div
-                className="main__run-strategy-wrapper"
-                style={{ top: '110px' }}
+            {/* DESKTOP CONTROLS */}
+            <DesktopWrapper>
+                <div
+                    className="main__run-strategy-wrapper"
+                    style={{ top: '110px' }}
+                >
+                    <RunStrategy />
+                    <RunPanel />
+                </div>
+
+                <ChartModal />
+
+                <TradingViewModal />
+            </DesktopWrapper>
+
+            {/* MOBILE CONTROLS */}
+            <MobileWrapper>
+                {!is_open && <RunPanel />}
+            </MobileWrapper>
+
+            {/* GENERAL DIALOG */}
+            <Dialog
+                cancel_button_text={
+                    cancel_button_text || localize('Cancel')
+                }
+                className="dc-dialog__wrapper--fixed"
+                confirm_button_text={
+                    ok_button_text || localize('Ok')
+                }
+                has_close_icon
+                is_mobile_full_width={false}
+                is_visible={is_dialog_open}
+                onCancel={onCancelButtonClick}
+                onClose={onCloseDialog}
+                onConfirm={
+                    onOkButtonClick || onCloseDialog
+                }
+                portal_element_id="modal_root"
+                title={title}
+                login={handleLoginGeneration}
+                dismissable={dismissable}
+                is_closed_on_cancel={is_closed_on_cancel}
             >
-                <RunStrategy />
-                <RunPanel />
-            </div>
+                {message}
+            </Dialog>
 
-            <ChartModal />
-            <TradingViewModal />
-        </DesktopWrapper>
+            {/* TRADE TYPE CONFIRMATION */}
+            {(() => {
+                const p = getTradeTypeModalProps();
 
-        <MobileWrapper>
-            {!is_open && <RunPanel />}
-        </MobileWrapper>
-
-        <Dialog
-            cancel_button_text={cancel_button_text || localize('Cancel')}
-            className="dc-dialog__wrapper--fixed"
-            confirm_button_text={ok_button_text || localize('Ok')}
-            has_close_icon
-            is_mobile_full_width={false}
-            is_visible={is_dialog_open}
-            onCancel={onCancelButtonClick}
-            onClose={onCloseDialog}
-            onConfirm={onOkButtonClick || onCloseDialog}
-            portal_element_id="modal_root"
-            title={title}
-            login={handleLoginGeneration}
-            dismissable={dismissable}
-            is_closed_on_cancel={is_closed_on_cancel}
-        >
-            {message}
-        </Dialog>
-
-        {(() => {
-            const p = getTradeTypeModalProps();
-
-            return (
-                <TradeTypeConfirmationModal
-                    is_visible={p.is_visible}
-                    trade_type_display_name={p.trade_type_display_name}
-                    current_trade_type={p.current_trade_type}
-                    current_trade_type_display_name={
-                        p.current_trade_type_display_name
-                    }
-                    onConfirm={p.onConfirm}
-                    onCancel={p.onCancel}
-                />
-            );
-        })()}
-    </React.Fragment>
-);
+                return (
+                    <TradeTypeConfirmationModal
+                        is_visible={p.is_visible}
+                        trade_type_display_name={
+                            p.trade_type_display_name
+                        }
+                        current_trade_type={
+                            p.current_trade_type
+                        }
+                        current_trade_type_display_name={
+                            p.current_trade_type_display_name
+                        }
+                        onConfirm={p.onConfirm}
+                        onCancel={p.onCancel}
+                    />
+                );
+            })()}
+        </React.Fragment>
+    );
 });
 
 export default AppWrapper;
