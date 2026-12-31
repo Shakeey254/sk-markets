@@ -94,16 +94,20 @@ type TRule={enabled:boolean;check:string;count:string;value:string;contract:stri
 const emptyRule=(contract='DIGITOVER',barrier='5'):TRule=>({enabled:false,check:'allGreater',count:'3',value:'5',contract,barrier});
 const QuickBot = () => {
     const [symbol, setSymbol] = useState('R_100');
-    const [type, setType] = useState('DIGITOVER');
+    const [type, setType] = useState('CALL');
     const [barrier, setBarrier] = useState('5');
-
-    const [stake, setStake] = useState('0.35');
-    const [tp, setTp] = useState('5');
-    const [sl, setSl] = useState('10');
+    const [stake, setStake] = useState('1');
+    const [tp, setTp] = useState('10');
+    const [sl, setSl] = useState('30');
     const [martingale, setMartingale] = useState('2');
-    const [maxStake, setMaxStake] = useState('10');
+    const [martOn, setMartOn] = useState(true);
+    const [recoveryMode, setRecoveryMode] = useState(false);
+    const [hedging, setHedging] = useState(false);
+    const [enableAnalysis, setEnableAnalysis] = useState(false);
+    const [maxStake, setMaxStake] = useState('100');
     const [maxRuns, setMaxRuns] = useState('0');
-    const [ticks, setTicks] = useState('5');
+    const [ticks, setTicks] = useState('1');
+    const [price, setPrice] = useState('');
 
     const [initMode, setInitMode] = useState('percentage');
     const [initPattern, setInitPattern] = useState('0,1,2');
@@ -122,21 +126,13 @@ const QuickBot = () => {
     const [recType, setRecType] = useState('same');
     const [recBarrier, setRecBarrier] = useState('5');
 
-    const [initRule1, setInitRule1] = useState<TRule>(
-        emptyRule('DIGITUNDER', '5')
-    );
-    const [initRule2, setInitRule2] = useState<TRule>(
-        emptyRule('DIGITOVER', '4')
-    );
-    const [recRule1, setRecRule1] = useState<TRule>(
-        emptyRule('DIGITUNDER', '5')
-    );
-    const [recRule2, setRecRule2] = useState<TRule>(
-        emptyRule('DIGITOVER', '4')
-    );
+    const [initRule1, setInitRule1] = useState<TRule>(emptyRule('DIGITUNDER', '5'));
+    const [initRule2, setInitRule2] = useState<TRule>(emptyRule('DIGITOVER', '4'));
+    const [recRule1, setRecRule1] = useState<TRule>(emptyRule('DIGITUNDER', '5'));
+    const [recRule2, setRecRule2] = useState<TRule>(emptyRule('DIGITOVER', '4'));
 
     const [running, setRunning] = useState(false);
-    const [recovery, setRecovery] = useState(false);
+    const [isRecovery, setIsRecovery] = useState(false);
     const [status, setStatus] = useState('Bot is ready');
     const [profit, setProfit] = useState(0);
     const [digits, setDigits] = useState<number[]>([]);
@@ -144,77 +140,35 @@ const QuickBot = () => {
 
     const stopRef = React.useRef(false);
 
-    const theme = {
-        background: '#080d18',
-        panel: '#101827',
-        panel2: '#0b1423',
-        border: '#26364c',
-        text: '#e5edf7',
-        muted: '#8da0b8',
-        green: '#00e676',
-        red: '#ff4757',
-        blue: '#38bdf8',
-        yellow: '#fbbf24',
-    };
+    // LIVE MARKET PRICE
+    useEffect(() => {
+        let alive = true;
 
-    const card: React.CSSProperties = {
-        background: theme.panel,
-        border: `1px solid ${theme.border}`,
-        borderRadius: 14,
-        padding: 16,
-        minWidth: 0,
-    };
+        const loadPrice = async () => {
+            try {
+                const h = await api_base.api?.send({
+                    ticks_history: symbol,
+                    count: 1,
+                    end: 'latest',
+                    style: 'ticks'
+                });
 
-    const field: React.CSSProperties = {
-        width: '100%',
-        boxSizing: 'border-box',
-        padding: '11px 12px',
-        marginTop: 7,
-        marginBottom: 13,
-        background: '#080f1d',
-        border: `1px solid ${theme.border}`,
-        borderRadius: 8,
-        color: theme.text,
-        outline: 'none',
-        fontSize: 14,
-    };
+                if (alive && h?.history?.prices?.length) {
+                    setPrice(String(h.history.prices[0]));
+                }
+            } catch {}
+        };
 
-    const label: React.CSSProperties = {
-        display: 'block',
-        color: theme.muted,
-        fontSize: 12,
-        fontWeight: 700,
-        letterSpacing: '.4px',
-    };
+        loadPrice();
+        const timer = setInterval(loadPrice, 1000);
 
-    const heading: React.CSSProperties = {
-        color: theme.text,
-        fontSize: 15,
-        fontWeight: 900,
-        margin: '0 0 15px',
-    };
+        return () => {
+            alive = false;
+            clearInterval(timer);
+        };
+    }, [symbol]);
 
-    const grid: React.CSSProperties = {
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))',
-        gap: 14,
-    };
-
-    const actionButton = (
-        background: string,
-        color = '#ffffff'
-    ): React.CSSProperties => ({
-        border: 'none',
-        borderRadius: 9,
-        padding: '12px 18px',
-        background,
-        color,
-        fontWeight: 900,
-        fontSize: 13,
-        cursor: 'pointer',
-        minHeight: 42,
-    });
-
+    // ANALYSIS CONDITIONS
     const conditionMet = (
         ds: number[],
         mode: string,
@@ -234,34 +188,27 @@ const QuickBot = () => {
 
             if (
                 !pat.length ||
-                pat.some(d => !Number.isInteger(d) || d < 0 || d > 9)
-            ) {
-                return false;
-            }
+                pat.some(d => !Number.isInteger(d) || d < 0 || d > 9) ||
+                ds.length < pat.length
+            ) return false;
 
-            return (
-                ds.length >= pat.length &&
-                pat.every(
-                    (d, i) => ds[ds.length - pat.length + i] === d
-                )
+            return pat.every(
+                (d, i) => ds[ds.length - pat.length + i] === d
             );
         }
 
         const percentage =
             (ds.filter(x => x === Number(digit)).length / ds.length) * 100;
 
-        const target = Number(pct);
+        if (op === '<') return percentage < Number(pct);
+        if (op === '>') return percentage > Number(pct);
 
-        if (!Number.isFinite(target)) return false;
-
-        if (op === '<') return percentage < target;
-        if (op === '>') return percentage > target;
-
-        return Math.abs(percentage - target) < 0.01;
+        return Math.abs(percentage - Number(pct)) < 0.01;
     };
 
+    // CUSTOM RULE ENGINE
     const ruleMet = (ds: number[], rule: TRule) => {
-        const n = Math.max(1, Number(rule.count) || 1);
+        const n = Math.max(1, Math.floor(Number(rule.count) || 1));
         const last = ds.slice(-n);
         const value = Number(rule.value);
 
@@ -270,151 +217,212 @@ const QuickBot = () => {
         switch (rule.check) {
             case 'allGreater':
                 return last.every(d => d > value);
+
             case 'allLess':
                 return last.every(d => d < value);
+
             case 'allEven':
                 return last.every(d => d % 2 === 0);
+
             case 'allOdd':
                 return last.every(d => d % 2 === 1);
+
             case 'sumGreater':
                 return last.reduce((a, b) => a + b, 0) > value;
+
             case 'sumLess':
                 return last.reduce((a, b) => a + b, 0) < value;
+
             case 'contains':
                 return last.includes(value);
+
             case 'notContains':
                 return !last.includes(value);
+
             case 'lastEquals':
                 return last[last.length - 1] === value;
+
             case 'lastGreater':
                 return last[last.length - 1] > value;
+
             case 'lastLess':
                 return last[last.length - 1] < value;
+
             default:
                 return false;
         }
     };
 
+    // OPPOSITE CONTRACT FOR HEDGING
+    const opposite = (t: string) =>
+        ({
+            CALL: 'PUT',
+            PUT: 'CALL',
+            DIGITEVEN: 'DIGITODD',
+            DIGITODD: 'DIGITEVEN',
+            DIGITOVER: 'DIGITUNDER',
+            DIGITUNDER: 'DIGITOVER',
+            DIGITMATCH: 'DIGITDIFF',
+            DIGITDIFF: 'DIGITMATCH'
+        } as any)[t] || t;
+
+    // INPUT VALIDATION
+    const validateSettings = () => {
+        const s = Number(stake);
+        const target = Number(tp);
+        const loss = Number(sl);
+        const multiplier = Number(martingale);
+        const max = Number(maxStake);
+        const duration = Number(ticks);
+        const trades = Number(maxRuns);
+
+        if (!Number.isFinite(s) || s <= 0)
+            return 'Stake must be greater than zero.';
+
+        if (!Number.isFinite(target) || target <= 0)
+            return 'Take profit must be greater than zero.';
+
+        if (!Number.isFinite(loss) || loss <= 0)
+            return 'Stop loss must be greater than zero.';
+
+        if (!Number.isFinite(max) || max < s)
+            return 'Maximum stake must be at least the initial stake.';
+
+        if (!Number.isFinite(multiplier) || multiplier < 1)
+            return 'Martingale multiplier must be at least 1.';
+
+        if (!Number.isInteger(duration) || duration < 1)
+            return 'Duration must be a positive whole number of ticks.';
+
+        if (!Number.isInteger(trades) || trades < 0)
+            return 'Maximum trades must be zero or a positive whole number.';
+
+        if (recoveryMode && recType !== 'same' && !contractOptions)
+            return 'Invalid recovery contract.';
+
+        if (Number(initTicks) < 1 || Number(recTicks) < 1)
+            return 'Analysis tick count must be greater than zero.';
+
+        if (
+            enableAnalysis &&
+            initMode === 'percentage' &&
+            (Number(initPct) < 0 || Number(initPct) > 100)
+        ) return 'Initial analysis percentage must be between 0 and 100.';
+
+        if (
+            enableAnalysis &&
+            recoveryMode &&
+            recMode === 'percentage' &&
+            (Number(recPct) < 0 || Number(recPct) > 100)
+        ) return 'Recovery analysis percentage must be between 0 and 100.';
+
+        return '';
+    };
+
+    // START BOT
     const run = async () => {
         if (running) return;
 
-        const initialStake = Number(stake);
-        const takeProfit = Number(tp);
-        const stopLoss = Number(sl);
-        const multiplier = Number(martingale);
-        const stakeLimit = Number(maxStake);
-        const duration = Number(ticks);
-        const maximumRuns = Number(maxRuns);
+        const error = validateSettings();
 
-        if (
-            !Number.isFinite(initialStake) ||
-            initialStake <= 0 ||
-            !Number.isFinite(takeProfit) ||
-            takeProfit <= 0 ||
-            !Number.isFinite(stopLoss) ||
-            stopLoss <= 0 ||
-            !Number.isFinite(multiplier) ||
-            multiplier < 1 ||
-            !Number.isFinite(stakeLimit) ||
-            stakeLimit < initialStake ||
-            !Number.isInteger(duration) ||
-            duration < 1 ||
-            !Number.isInteger(maximumRuns) ||
-            maximumRuns < 0
-        ) {
-            setStatus('Invalid settings. Check your trading parameters.');
+        if (error) {
+            setStatus(`⚠️ ${error}`);
             return;
         }
 
         stopRef.current = false;
+
         setRunning(true);
-        setRecovery(false);
         setProfit(0);
         setRuns(0);
         setDigits([]);
+        setIsRecovery(false);
 
         let total = 0;
-        let currentStake = initialStake;
-        let isRecovery = false;
+        let currentStake = Number(stake);
+        let recovering = false;
         let runCount = 0;
 
         try {
             while (!stopRef.current) {
-                if (total >= takeProfit) {
-                    setStatus(`Take Profit reached: $${total.toFixed(2)}`);
+                // TAKE PROFIT
+                if (total >= Number(tp)) {
+                    setStatus(`🎯 Take Profit reached: $${total.toFixed(2)}`);
                     break;
                 }
 
-                if (total <= -Math.abs(stopLoss)) {
-                    setStatus(`Stop Loss reached: $${total.toFixed(2)}`);
+                // STOP LOSS
+                if (total <= -Math.abs(Number(sl))) {
+                    setStatus(`🛑 Stop Loss reached: $${total.toFixed(2)}`);
                     break;
                 }
 
-                if (maximumRuns > 0 && runCount >= maximumRuns) {
-                    setStatus(`Maximum trades reached: ${runCount}`);
+                // MAX TRADES
+                if (Number(maxRuns) > 0 && runCount >= Number(maxRuns)) {
+                    setStatus(`🏁 Maximum trades reached: ${runCount}`);
                     break;
                 }
 
-                if (currentStake > stakeLimit) {
-                    setStatus('Maximum stake reached. Trading stopped.');
+                // MAX STAKE
+                if (currentStake > Number(maxStake)) {
+                    setStatus('🛑 Maximum stake reached. Trading stopped.');
                     break;
                 }
 
-                const analysisCount = Number(
-                    isRecovery ? recTicks : initTicks
+                if (!recoveryMode) {
+                    recovering = false;
+                }
+
+                setIsRecovery(recovering);
+
+                const usingRecovery = recovering && recoveryMode;
+
+                const count = Math.max(
+                    20,
+                    Number(usingRecovery ? recTicks : initTicks) || 100
                 );
-
-                if (
-                    !Number.isInteger(analysisCount) ||
-                    analysisCount < 1 ||
-                    analysisCount > 5000
-                ) {
-                    setStatus('Analysis ticks must be between 1 and 5000.');
-                    break;
-                }
 
                 setStatus(
-                    isRecovery
-                        ? 'Waiting for recovery signal...'
-                        : 'Scanning for initial signal...'
+                    usingRecovery
+                        ? '🔎 Waiting for recovery signal...'
+                        : '🔎 Scanning for initial signal...'
                 );
 
-                const ds = await getDigits(
-                    symbol,
-                    Math.max(analysisCount, 20)
-                );
-
-                if (stopRef.current) break;
+                const ds = await getDigits(symbol, count);
 
                 if (!ds || !ds.length) {
-                    setStatus('Waiting for market data...');
-                    await sleep(1000);
+                    setStatus('⚠️ No market data. Retrying...');
+                    await sleep(1500);
                     continue;
                 }
 
                 setDigits(ds.slice(-20));
 
-                const rule1 = isRecovery ? recRule1 : initRule1;
-                const rule2 = isRecovery ? recRule2 : initRule2;
+                if (stopRef.current) break;
 
-                const hasRules = rule1.enabled || rule2.enabled;
+                const r1 = usingRecovery ? recRule1 : initRule1;
+                const r2 = usingRecovery ? recRule2 : initRule2;
 
-                const matchedRule =
-                    rule1.enabled && ruleMet(ds, rule1)
-                        ? rule1
-                        : rule2.enabled && ruleMet(ds, rule2)
-                            ? rule2
-                            : null;
+                const hasRules =
+                    enableAnalysis && (r1.enabled || r2.enabled);
 
-                if (hasRules && !matchedRule) {
-                    await sleep(1000);
-                    continue;
-                }
+                let selectedRule: TRule | null = null;
 
-                if (!hasRules) {
-                    const condition = isRecovery
+                if (hasRules) {
+                    if (r1.enabled && ruleMet(ds, r1)) {
+                        selectedRule = r1;
+                    } else if (r2.enabled && ruleMet(ds, r2)) {
+                        selectedRule = r2;
+                    }
+
+                    if (!selectedRule) {
+                        await sleep(1000);
+                        continue;
+                    }
+                } else if (enableAnalysis) {
+                    const ok = usingRecovery
                         ? conditionMet(
-                            ds.slice(-analysisCount),
+                            ds.slice(-count),
                             recMode,
                             recPattern,
                             recDigit,
@@ -422,7 +430,7 @@ const QuickBot = () => {
                             recPct
                         )
                         : conditionMet(
-                            ds.slice(-analysisCount),
+                            ds.slice(-count),
                             initMode,
                             initPattern,
                             initDigit,
@@ -430,7 +438,7 @@ const QuickBot = () => {
                             initPct
                         );
 
-                    if (!condition) {
+                    if (!ok) {
                         await sleep(1000);
                         continue;
                     }
@@ -438,56 +446,99 @@ const QuickBot = () => {
 
                 if (stopRef.current) break;
 
-                const useType = matchedRule
-                    ? matchedRule.contract
-                    : isRecovery && recType !== 'same'
+                // SELECT CONTRACT
+                const useType = selectedRule
+                    ? selectedRule.contract
+                    : usingRecovery && recType !== 'same'
                         ? recType
                         : type;
 
-                const useBarrier = matchedRule
-                    ? matchedRule.barrier
-                    : isRecovery && recType !== 'same'
+                const useBarrier = selectedRule
+                    ? selectedRule.barrier
+                    : usingRecovery && recType !== 'same'
                         ? recBarrier
                         : barrier;
 
                 setStatus(
-                    `Purchasing ${useType} with $${currentStake.toFixed(2)}...`
+                    `🛒 Purchasing ${useType} with $${currentStake.toFixed(2)}...`
                 );
 
+                // PRIMARY PURCHASE
                 const contract = await buyContract(
                     symbol,
                     useType,
                     Number(currentStake.toFixed(2)),
-                    duration,
+                    Number(ticks),
                     needBarrier(useType) ? useBarrier : undefined
                 );
+
+                if (!contract?.contract_id) {
+                    throw new Error('Purchase failed. No contract ID received.');
+                }
 
                 runCount++;
                 setRuns(runCount);
 
-                setStatus(`Contract ${contract.contract_id} is running...`);
+                setStatus(`⏳ Contract ${contract.contract_id} running...`);
 
-                // Always wait for the purchased contract to settle.
-                const result = await waitProfit(contract.contract_id);
+                // OPTIONAL HEDGE
+                let hedgeId: number | null = null;
+
+                if (hedging) {
+                    try {
+                        const hedgeType = opposite(useType);
+
+                        const hedge = await buyContract(
+                            symbol,
+                            hedgeType,
+                            Number(currentStake.toFixed(2)),
+                            Number(ticks),
+                            needBarrier(hedgeType) ? useBarrier : undefined
+                        );
+
+                        if (hedge?.contract_id) {
+                            hedgeId = hedge.contract_id;
+                        }
+                    } catch (hedgeError: any) {
+                        setStatus(
+                            `⚠️ Hedge purchase failed. Waiting for primary trade.`
+                        );
+                    }
+                }
+
+                // WAIT FOR SETTLEMENT
+                let result = await waitProfit(contract.contract_id);
+
+                if (hedgeId) {
+                    result += await waitProfit(hedgeId);
+                }
 
                 total += result;
+
                 setProfit(total);
 
+                // WIN
                 if (result > 0) {
-                    isRecovery = false;
-                    setRecovery(false);
-                    currentStake = initialStake;
+                    recovering = false;
+                    currentStake = Number(stake);
+
+                    setIsRecovery(false);
 
                     setStatus(
-                        `WIN +$${result.toFixed(2)} | Total $${total.toFixed(2)}`
+                        `✅ WIN +$${result.toFixed(2)} | Total $${total.toFixed(2)}`
                     );
                 } else {
-                    isRecovery = true;
-                    setRecovery(true);
-                    currentStake *= multiplier;
+                    // LOSS
+                    recovering = recoveryMode;
+
+                    currentStake = martOn
+                        ? currentStake * Number(martingale)
+                        : Number(stake);
+
+                    setIsRecovery(recovering);
 
                     setStatus(
-                        `LOSS $${result.toFixed(2)} | Next stake $${currentStake.toFixed(2)}`
+                        `❌ LOSS $${result.toFixed(2)} | Next stake $${currentStake.toFixed(2)}`
                     );
                 }
 
@@ -497,61 +548,343 @@ const QuickBot = () => {
             }
 
             if (stopRef.current) {
-                setStatus('Bot stopped. Current contract has settled.');
+                setStatus('⏹ Bot stopped.');
             }
+
         } catch (e: any) {
-            setStatus(e?.message || 'Bot failed. Check your connection.');
+            setStatus(`❌ ${e?.message || 'Trading failed. Check your connection.'}`);
         } finally {
             setRunning(false);
+            setIsRecovery(false);
         }
     };
 
-    const Analysis = ({
-        title,
-        mode,
-        setMode,
-        pattern,
-        setPattern,
-        digit,
-        setDigit,
-        op,
-        setOp,
-        pct,
-        setPct,
-        count,
-        setCount,
-    }: any) => (
-        <div style={{ ...card, background: theme.panel2 }}>
-            <h4 style={heading}>{title}</h4>
+    // STOP BOT
+    const stop = () => {
+        stopRef.current = true;
+        setStatus('⏳ Stopping after the current contract settles...');
+    };
 
-            <label style={label}>ANALYSIS TYPE</label>
-            <select
-                style={field}
-                value={mode}
-                onChange={e => setMode(e.target.value)}
-            >
-                <option value="none">No Analysis</option>
-                <option value="pattern">Pattern Analysis</option>
-                <option value="percentage">Percentage Analysis</option>
-            </select>
+    // CONFIGURATION EXPORT
+    const saveConfig = () => {
+        const config = {
+            symbol,
+            type,
+            barrier,
+            stake,
+            tp,
+            sl,
+            martingale,
+            martOn,
+            recoveryMode,
+            hedging,
+            enableAnalysis,
+            maxStake,
+            maxRuns,
+            ticks,
+
+            initMode,
+            initPattern,
+            initDigit,
+            initOp,
+            initPct,
+            initTicks,
+
+            recMode,
+            recPattern,
+            recDigit,
+            recOp,
+            recPct,
+            recTicks,
+            recType,
+            recBarrier,
+
+            initRule1,
+            initRule2,
+            recRule1,
+            recRule2
+        };
+
+        const url = URL.createObjectURL(
+            new Blob(
+                [JSON.stringify(config, null, 2)],
+                { type: 'application/json' }
+            )
+        );
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'sk-quick-bot.json';
+        a.click();
+
+        URL.revokeObjectURL(url);
+    };
+
+    // CONFIGURATION IMPORT
+    const loadConfig = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+
+        if (!file) return;
+
+        if (running) {
+            setStatus('⚠️ Stop the bot before loading a configuration.');
+            e.target.value = '';
+            return;
+        }
+
+        file.text().then(text => {
+            try {
+                const d = JSON.parse(text);
+
+                if (!d || typeof d !== 'object') {
+                    throw new Error('Invalid configuration');
+                }
+
+                if (d.symbol) setSymbol(d.symbol);
+                if (d.type) setType(d.type);
+                if (d.barrier !== undefined) setBarrier(String(d.barrier));
+                if (d.stake !== undefined) setStake(String(d.stake));
+                if (d.tp !== undefined) setTp(String(d.tp));
+                if (d.sl !== undefined) setSl(String(d.sl));
+                if (d.martingale !== undefined) setMartingale(String(d.martingale));
+                if (d.martOn !== undefined) setMartOn(Boolean(d.martOn));
+                if (d.recoveryMode !== undefined) setRecoveryMode(Boolean(d.recoveryMode));
+                if (d.hedging !== undefined) setHedging(Boolean(d.hedging));
+                if (d.enableAnalysis !== undefined) setEnableAnalysis(Boolean(d.enableAnalysis));
+                if (d.maxStake !== undefined) setMaxStake(String(d.maxStake));
+                if (d.maxRuns !== undefined) setMaxRuns(String(d.maxRuns));
+                if (d.ticks !== undefined) setTicks(String(d.ticks));
+
+                if (d.initMode) setInitMode(d.initMode);
+                if (d.initPattern) setInitPattern(d.initPattern);
+                if (d.initDigit !== undefined) setInitDigit(String(d.initDigit));
+                if (d.initOp) setInitOp(d.initOp);
+                if (d.initPct !== undefined) setInitPct(String(d.initPct));
+                if (d.initTicks !== undefined) setInitTicks(String(d.initTicks));
+
+                if (d.recMode) setRecMode(d.recMode);
+                if (d.recPattern) setRecPattern(d.recPattern);
+                if (d.recDigit !== undefined) setRecDigit(String(d.recDigit));
+                if (d.recOp) setRecOp(d.recOp);
+                if (d.recPct !== undefined) setRecPct(String(d.recPct));
+                if (d.recTicks !== undefined) setRecTicks(String(d.recTicks));
+                if (d.recType) setRecType(d.recType);
+                if (d.recBarrier !== undefined) setRecBarrier(String(d.recBarrier));
+
+                if (d.initRule1) setInitRule1(d.initRule1);
+                if (d.initRule2) setInitRule2(d.initRule2);
+                if (d.recRule1) setRecRule1(d.recRule1);
+                if (d.recRule2) setRecRule2(d.recRule2);
+
+                setStatus('✅ Configuration loaded successfully.');
+
+            } catch {
+                setStatus('❌ Invalid configuration file.');
+            }
+        });
+
+        e.target.value = '';
+    };
+
+    // RESET BOT SETTINGS
+    const resetBot = () => {
+        if (running) {
+            setStatus('⚠️ Stop the bot before resetting.');
+            return;
+        }
+
+        setSymbol('R_100');
+        setType('CALL');
+        setBarrier('5');
+        setStake('1');
+        setTp('10');
+        setSl('30');
+        setMartingale('2');
+        setMartOn(true);
+        setRecoveryMode(false);
+        setHedging(false);
+        setEnableAnalysis(false);
+        setMaxStake('100');
+        setMaxRuns('0');
+        setTicks('1');
+
+        setInitMode('percentage');
+        setInitPattern('0,1,2');
+        setInitDigit('5');
+        setInitOp('<');
+        setInitPct('10');
+        setInitTicks('100');
+
+        setRecMode('percentage');
+        setRecPattern('9,8,7');
+        setRecDigit('5');
+        setRecOp('>');
+        setRecPct('10');
+        setRecTicks('100');
+
+        setRecType('same');
+        setRecBarrier('5');
+
+        setInitRule1(emptyRule('DIGITUNDER', '5'));
+        setInitRule2(emptyRule('DIGITOVER', '4'));
+        setRecRule1(emptyRule('DIGITUNDER', '5'));
+        setRecRule2(emptyRule('DIGITOVER', '4'));
+
+        setProfit(0);
+        setRuns(0);
+        setDigits([]);
+        setIsRecovery(false);
+        setStatus('Bot settings reset.');
+    };
+
+    // STYLES
+    const sel: React.CSSProperties = {
+        padding: '7px 10px',
+        borderRadius: 8,
+        border: '1px solid #cbd5e1',
+        background: '#fff',
+        color: '#0f172a',
+        fontWeight: 700,
+        fontSize: 13,
+        maxWidth: '100%'
+    };
+
+    const num: React.CSSProperties = {
+        ...sel,
+        width: 75,
+        textAlign: 'center'
+    };
+
+    const row: React.CSSProperties = {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        flexWrap: 'wrap',
+        marginBottom: 12,
+        fontSize: 13,
+        fontWeight: 700,
+        color: '#0f172a'
+    };
+
+    const card: React.CSSProperties = {
+        background: '#fff',
+        borderRadius: 12,
+        overflow: 'hidden',
+        boxShadow: '0 4px 18px rgba(15,23,42,.10)',
+        border: '1px solid #e2e8f0',
+        minWidth: 0
+    };
+
+    const head: React.CSSProperties = {
+        background: '#020617',
+        color: '#fff',
+        padding: '12px 16px',
+        fontWeight: 900,
+        fontSize: 13,
+        letterSpacing: 1,
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 8,
+        flexWrap: 'wrap'
+    };
+
+    const body: React.CSSProperties = {
+        padding: '16px 18px 6px'
+    };
+
+    const topBtn: React.CSSProperties = {
+        padding: '9px 16px',
+        borderRadius: 9,
+        border: '1px solid #99f6e4',
+        background: '#fff',
+        color: '#0f766e',
+        fontWeight: 800,
+        fontSize: 13,
+        cursor: 'pointer'
+    };
+
+    const Toggle = (on: boolean, set: (v: boolean) => void) => (
+        <button
+            type="button"
+            onClick={() => set(!on)}
+            style={{
+                width: 44,
+                height: 24,
+                borderRadius: 999,
+                border: 0,
+                cursor: 'pointer',
+                background: on ? '#14b8a6' : '#cbd5e1',
+                position: 'relative',
+                flexShrink: 0
+            }}
+        >
+            <span style={{
+                position: 'absolute',
+                top: 3,
+                left: on ? 23 : 3,
+                width: 18,
+                height: 18,
+                borderRadius: '50%',
+                background: '#fff',
+                transition: 'left .2s'
+            }} />
+        </button>
+    );
+
+    // ANALYSIS EDITOR
+    const analysis = (
+        title: string,
+        mode: string,
+        setMode: (v: string) => void,
+        pattern: string,
+        setPattern: (v: string) => void,
+        digit: string,
+        setDigit: (v: string) => void,
+        op: string,
+        setOp: (v: string) => void,
+        pct: string,
+        setPct: (v: string) => void,
+        count: string,
+        setCount: (v: string) => void
+    ) => (
+        <div style={{
+            border: '1px solid #e2e8f0',
+            borderRadius: 10,
+            padding: 14,
+            marginBottom: 12
+        }}>
+            <div style={{ ...row, marginBottom: 8 }}>{title}</div>
+
+            <div style={row}>
+                <select
+                    style={sel}
+                    value={mode}
+                    onChange={e => setMode(e.target.value)}
+                >
+                    <option value="none">No Analysis</option>
+                    <option value="pattern">Pattern</option>
+                    <option value="percentage">Percentage</option>
+                </select>
+            </div>
 
             {mode === 'pattern' && (
-                <>
-                    <label style={label}>DIGIT PATTERN</label>
+                <div style={row}>
+                    Pattern
                     <input
-                        style={field}
+                        style={{ ...sel, width: 140 }}
                         value={pattern}
                         onChange={e => setPattern(e.target.value)}
-                        placeholder="Example: 0,1,2"
+                        placeholder="0,1,2"
                     />
-                </>
+                </div>
             )}
 
             {mode === 'percentage' && (
-                <>
-                    <label style={label}>TARGET DIGIT</label>
+                <div style={row}>
+                    Digit
                     <select
-                        style={field}
+                        style={sel}
                         value={digit}
                         onChange={e => setDigit(e.target.value)}
                     >
@@ -560,610 +893,726 @@ const QuickBot = () => {
                         ))}
                     </select>
 
-                    <label style={label}>CONDITION</label>
                     <select
-                        style={field}
+                        style={sel}
                         value={op}
                         onChange={e => setOp(e.target.value)}
                     >
-                        <option value="<">Less than</option>
-                        <option value=">">Greater than</option>
-                        <option value="=">Equal to</option>
+                        <option value="<">&lt;</option>
+                        <option value=">">&gt;</option>
+                        <option value="=">=</option>
                     </select>
 
-                    <label style={label}>PERCENTAGE (%)</label>
                     <input
+                        style={num}
                         type="number"
-                        style={field}
+                        min="0"
+                        max="100"
                         value={pct}
                         onChange={e => setPct(e.target.value)}
                     />
 
-                    <label style={label}>ANALYZE LAST TICKS</label>
+                    %
+
+                    <span>Last</span>
+
                     <input
+                        style={num}
                         type="number"
-                        style={field}
+                        min="1"
                         value={count}
                         onChange={e => setCount(e.target.value)}
                     />
+
+                    ticks
+                </div>
+            )}
+        </div>
+    );
+
+    // RULE EDITOR
+    const ruleEditor = (
+        title: string,
+        rule: TRule,
+        setRule: (r: TRule) => void
+    ) => (
+        <div style={{
+            border: '1px solid #99f6e4',
+            borderRadius: 10,
+            padding: 14,
+            marginBottom: 12
+        }}>
+            <div style={row}>
+                {Toggle(rule.enabled, v => setRule({ ...rule, enabled: v }))}
+                {title}
+            </div>
+
+            {rule.enabled && (
+                <>
+                    <div style={row}>
+                        IF last
+
+                        <input
+                            style={num}
+                            type="number"
+                            min="1"
+                            max="100"
+                            value={rule.count}
+                            onChange={e => setRule({
+                                ...rule,
+                                count: e.target.value
+                            })}
+                        />
+
+                        <select
+                            style={sel}
+                            value={rule.check}
+                            onChange={e => setRule({
+                                ...rule,
+                                check: e.target.value
+                            })}
+                        >
+                            <option value="allGreater">All greater than</option>
+                            <option value="allLess">All less than</option>
+                            <option value="allEven">All Even</option>
+                            <option value="allOdd">All Odd</option>
+                            <option value="sumGreater">Sum greater than</option>
+                            <option value="sumLess">Sum less than</option>
+                            <option value="contains">Contains</option>
+                            <option value="notContains">Not contains</option>
+                            <option value="lastEquals">Last equals</option>
+                            <option value="lastGreater">Last greater</option>
+                            <option value="lastLess">Last less</option>
+                        </select>
+
+                        {!['allEven', 'allOdd'].includes(rule.check) && (
+                            <input
+                                style={num}
+                                type="number"
+                                min="0"
+                                max="9"
+                                value={rule.value}
+                                onChange={e => setRule({
+                                    ...rule,
+                                    value: e.target.value
+                                })}
+                            />
+                        )}
+                    </div>
+
+                    <div style={row}>
+                        THEN Buy
+
+                        <select
+                            style={sel}
+                            value={rule.contract}
+                            onChange={e => setRule({
+                                ...rule,
+                                contract: e.target.value
+                            })}
+                        >
+                            {contractOptions}
+                        </select>
+
+                        {needBarrier(rule.contract) && (
+                            <select
+                                style={sel}
+                                value={rule.barrier}
+                                onChange={e => setRule({
+                                    ...rule,
+                                    barrier: e.target.value
+                                })}
+                            >
+                                {[0,1,2,3,4,5,6,7,8,9].map(n => (
+                                    <option key={n} value={n}>{n}</option>
+                                ))}
+                            </select>
+                        )}
+                    </div>
                 </>
             )}
         </div>
     );
 
-    const RuleEditor = ({
-        title,
-        rule,
-        setRule,
-    }: {
-        title: string;
-        rule: TRule;
-        setRule: (r: TRule) => void;
-    }) => (
-        <div style={{ ...card, background: theme.panel2 }}>
-            <label style={{ ...label, color: theme.text, fontSize: 13 }}>
-                <input
-                    type="checkbox"
-                    checked={rule.enabled}
-                    onChange={e =>
-                        setRule({ ...rule, enabled: e.target.checked })
-                    }
-                />{' '}
-                {title}
-            </label>
-
-            {rule.enabled && (
-                <div style={{ marginTop: 14 }}>
-                    <label style={label}>IF LAST N DIGITS</label>
-                    <input
-                        type="number"
-                        style={field}
-                        value={rule.count}
-                        onChange={e =>
-                            setRule({ ...rule, count: e.target.value })
-                        }
-                    />
-
-                    <label style={label}>DIGIT CONDITION</label>
-                    <select
-                        style={field}
-                        value={rule.check}
-                        onChange={e =>
-                            setRule({ ...rule, check: e.target.value })
-                        }
-                    >
-                        <option value="allGreater">All greater than</option>
-                        <option value="allLess">All less than</option>
-                        <option value="allEven">All Even</option>
-                        <option value="allOdd">All Odd</option>
-                        <option value="sumGreater">Sum greater than</option>
-                        <option value="sumLess">Sum less than</option>
-                        <option value="contains">Contains digit</option>
-                        <option value="notContains">Does not contain digit</option>
-                        <option value="lastEquals">Last digit equals</option>
-                        <option value="lastGreater">Last digit greater than</option>
-                        <option value="lastLess">Last digit less than</option>
-                    </select>
-
-                    {!['allEven', 'allOdd'].includes(rule.check) && (
-                        <>
-                            <label style={label}>VALUE</label>
-                            <input
-                                type="number"
-                                style={field}
-                                value={rule.value}
-                                onChange={e =>
-                                    setRule({ ...rule, value: e.target.value })
-                                }
-                            />
-                        </>
-                    )}
-
-                    <label style={label}>THEN BUY CONTRACT</label>
-                    <select
-                        style={field}
-                        value={rule.contract}
-                        onChange={e =>
-                            setRule({ ...rule, contract: e.target.value })
-                        }
-                    >
-                        {contractOptions}
-                    </select>
-
-                    {needBarrier(rule.contract) && (
-                        <>
-                            <label style={label}>PREDICTION</label>
-                            <select
-                                style={field}
-                                value={rule.barrier}
-                                onChange={e =>
-                                    setRule({ ...rule, barrier: e.target.value })
-                                }
-                            >
-                                {[0,1,2,3,4,5,6,7,8,9].map(n => (
-                                    <option key={n} value={n}>{n}</option>
-                                ))}
-                            </select>
-                        </>
-                    )}
-                </div>
-            )}
-        </div>
-    );
-
-    const saveConfig = () => {
-        const config = {
-            symbol, type, barrier, stake, tp, sl, martingale,
-            maxStake, maxRuns, ticks,
-            initMode, initPattern, initDigit, initOp, initPct, initTicks,
-            recMode, recPattern, recDigit, recOp, recPct, recTicks,
-            recType, recBarrier,
-            initRule1, initRule2, recRule1, recRule2,
-        };
-
-        const url = URL.createObjectURL(
-            new Blob([JSON.stringify(config, null, 2)], {
-                type: 'application/json',
-            })
-        );
-
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'sk-quick-bot.json';
-        a.click();
-
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-    };
-
-    const loadConfig = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-
-        file.text().then(content => {
-            try {
-                const d = JSON.parse(content);
-
-                setSymbol(d.symbol ?? 'R_100');
-                setType(d.type ?? 'DIGITOVER');
-                setBarrier(d.barrier ?? '5');
-                setStake(d.stake ?? '0.35');
-                setTp(d.tp ?? '5');
-                setSl(d.sl ?? '10');
-                setMartingale(d.martingale ?? '2');
-                setMaxStake(d.maxStake ?? '10');
-                setMaxRuns(d.maxRuns ?? '0');
-                setTicks(d.ticks ?? '5');
-
-                setInitMode(d.initMode ?? 'percentage');
-                setInitPattern(d.initPattern ?? '0,1,2');
-                setInitDigit(d.initDigit ?? '5');
-                setInitOp(d.initOp ?? '<');
-                setInitPct(d.initPct ?? '10');
-                setInitTicks(d.initTicks ?? '100');
-
-                setRecMode(d.recMode ?? 'percentage');
-                setRecPattern(d.recPattern ?? '9,8,7');
-                setRecDigit(d.recDigit ?? '5');
-                setRecOp(d.recOp ?? '>');
-                setRecPct(d.recPct ?? '10');
-                setRecTicks(d.recTicks ?? '100');
-
-                setRecType(d.recType ?? 'same');
-                setRecBarrier(d.recBarrier ?? '5');
-
-                if (d.initRule1) setInitRule1(d.initRule1);
-                if (d.initRule2) setInitRule2(d.initRule2);
-                if (d.recRule1) setRecRule1(d.recRule1);
-                if (d.recRule2) setRecRule2(d.recRule2);
-
-                setStatus('Configuration loaded successfully');
-            } catch {
-                setStatus('Invalid configuration file');
-            }
-        });
-
-        e.target.value = '';
-    };
+    const marketName =
+        MARKETS.find(m => m[0] === symbol)?.[1] || symbol;
 
     return (
         <div style={{
-            ...box,
-            background: theme.background,
-            color: theme.text,
-            padding: 18,
-            borderRadius: 16,
-            border: `1px solid ${theme.border}`,
+            width: 'min(1280px,calc(100vw - 24px))',
+            margin: '12px auto',
+            padding: 16,
+            borderRadius: 14,
+            boxSizing: 'border-box',
+            background: '#f8fcfd',
+            backgroundImage:
+                'linear-gradient(#e0f2f1 1px,transparent 1px),linear-gradient(90deg,#e0f2f1 1px,transparent 1px)',
+            backgroundSize: '36px 36px'
         }}>
-            {/* HEADER */}
+
+            {/* TOP TOOLBAR */}
             <div style={{
                 display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
+                gap: 10,
                 flexWrap: 'wrap',
-                gap: 12,
-                marginBottom: 20,
+                alignItems: 'center',
+                marginBottom: 18
             }}>
-                <div>
-                    <div style={{
-                        color: theme.green,
-                        fontSize: 11,
-                        fontWeight: 900,
-                        letterSpacing: 2,
-                    }}>
-                        SK MARKETS AUTOMATION
-                    </div>
+                <button style={topBtn} onClick={saveConfig}>
+                    ▣ Download bot
+                </button>
 
-                    <h2 style={{
-                        margin: '6px 0',
-                        fontSize: 25,
-                        fontWeight: 1000,
-                    }}>
-                        ⚡ QUICK BOT
-                    </h2>
+                <label style={{ ...topBtn, display: 'inline-block' }}>
+                    ▤ Load bot
+                    <input
+                        type="file"
+                        accept=".json,application/json"
+                        hidden
+                        onChange={loadConfig}
+                    />
+                </label>
 
-                    <div style={{ color: theme.muted, fontSize: 12 }}>
-                        Automated digit trading strategy manager
-                    </div>
-                </div>
+                <button style={topBtn} onClick={resetBot}>
+                    ↻ Reset bot
+                </button>
 
                 <div style={{
-                    padding: '9px 15px',
-                    borderRadius: 30,
-                    background: running ? '#063b29' : '#202b3a',
-                    border: `1px solid ${running ? theme.green : theme.border}`,
-                    color: running ? theme.green : theme.muted,
-                    fontWeight: 900,
-                    fontSize: 12,
+                    marginLeft: 'auto',
+                    background: '#fff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 12,
+                    padding: '7px 18px',
+                    textAlign: 'right'
                 }}>
-                    {running ? '● BOT RUNNING' : '● BOT STOPPED'}
-                </div>
-            </div>
+                    <div style={{ fontSize: 12, color: '#64748b' }}>
+                        {marketName} Index
+                    </div>
 
-            {/* SUMMARY */}
-            <div style={{ ...grid, marginBottom: 18 }}>
-                <div style={card}>
-                    <div style={label}>SESSION PROFIT / LOSS</div>
                     <div style={{
-                        fontSize: 25,
-                        fontWeight: 1000,
-                        color: profit >= 0 ? theme.green : theme.red,
-                        marginTop: 9,
+                        fontWeight: 900,
+                        color: '#0f766e',
+                        fontSize: 19
                     }}>
-                        {profit >= 0 ? '+' : ''}${profit.toFixed(2)}
+                        {price || 'Waiting...'}
                     </div>
                 </div>
+            </div>
 
+            <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,330px),1fr))',
+                gap: 22,
+                alignItems: 'start'
+            }}>
+
+                {/* TRADE PARAMETERS */}
                 <div style={card}>
-                    <div style={label}>TOTAL TRADES</div>
-                    <div style={{
-                        fontSize: 25,
-                        fontWeight: 1000,
-                        marginTop: 9,
-                    }}>
-                        {runs}
-                    </div>
-                </div>
-
-                <div style={card}>
-                    <div style={label}>ACTIVE MARKET</div>
-                    <div style={{
-                        fontSize: 21,
-                        fontWeight: 1000,
-                        marginTop: 9,
-                    }}>
-                        {symbol}
-                    </div>
-                </div>
-
-                <div style={card}>
-                    <div style={label}>TRADING MODE</div>
-                    <div style={{
-                        fontSize: 17,
-                        fontWeight: 1000,
-                        marginTop: 12,
-                        color: recovery ? theme.yellow : theme.blue,
-                    }}>
-                        {recovery ? 'RECOVERY' : 'INITIAL'}
-                    </div>
-                </div>
-            </div>
-
-            {/* TRADE CONFIGURATION */}
-            <div style={{ ...card, marginBottom: 16 }}>
-                <h3 style={heading}>01 / TRADE CONFIGURATION</h3>
-
-                <div style={grid}>
-                    <div>
-                        <label style={label}>MARKET</label>
-                        <div style={{ marginTop: 7 }}>
-                            <MarketSelect value={symbol} set={setSymbol} />
-                        </div>
+                    <div style={head}>
+                        <span>▤ TRADE PARAMETERS</span>
                     </div>
 
-                    <div>
-                        <label style={label}>CONTRACT TYPE</label>
-                        <div style={{ marginTop: 7 }}>
-                            <ContractSelect
-                                type={type}
-                                setType={setType}
-                                barrier={barrier}
-                                setBarrier={setBarrier}
-                            />
-                        </div>
-                    </div>
+                    <div style={body}>
+                        <div style={row}>
+                            Market:
 
-                    <div>
-                        <label style={label}>TRADE DURATION (TICKS)</label>
-                        <input
-                            type="number"
-                            style={field}
-                            value={ticks}
-                            onChange={e => setTicks(e.target.value)}
-                        />
-                    </div>
-                </div>
-            </div>
-
-            {/* RISK MANAGEMENT */}
-            <div style={{ ...card, marginBottom: 16 }}>
-                <h3 style={heading}>02 / RISK MANAGEMENT</h3>
-
-                <div style={grid}>
-                    {[
-                        ['Initial Stake ($)', stake, setStake],
-                        ['Take Profit ($)', tp, setTp],
-                        ['Stop Loss ($)', sl, setSl],
-                        ['Martingale Multiplier', martingale, setMartingale],
-                        ['Maximum Stake ($)', maxStake, setMaxStake],
-                        ['Maximum Trades (0 = unlimited)', maxRuns, setMaxRuns],
-                    ].map(([title, value, setter]: any) => (
-                        <div key={title}>
-                            <label style={label}>{title.toUpperCase()}</label>
-                            <input
-                                type="number"
-                                style={field}
-                                value={value}
-                                onChange={e => setter(e.target.value)}
-                            />
-                        </div>
-                    ))}
-                </div>
-            </div>
-
-            {/* INITIAL STRATEGY */}
-            <div style={{ ...card, marginBottom: 16 }}>
-                <h3 style={{ ...heading, color: theme.green }}>
-                    03 / INITIAL PURCHASE STRATEGY
-                </h3>
-
-                <div style={grid}>
-                    <RuleEditor
-                        title="IF — RULE 1"
-                        rule={initRule1}
-                        setRule={setInitRule1}
-                    />
-
-                    <RuleEditor
-                        title="ELSE IF — RULE 2"
-                        rule={initRule2}
-                        setRule={setInitRule2}
-                    />
-                </div>
-
-                <div style={{ marginTop: 15 }}>
-                    <Analysis
-                        title="INITIAL MARKET ANALYSIS"
-                        mode={initMode}
-                        setMode={setInitMode}
-                        pattern={initPattern}
-                        setPattern={setInitPattern}
-                        digit={initDigit}
-                        setDigit={setInitDigit}
-                        op={initOp}
-                        setOp={setInitOp}
-                        pct={initPct}
-                        setPct={setInitPct}
-                        count={initTicks}
-                        setCount={setInitTicks}
-                    />
-                </div>
-            </div>
-
-            {/* RECOVERY STRATEGY */}
-            <div style={{ ...card, marginBottom: 16 }}>
-                <h3 style={{ ...heading, color: theme.yellow }}>
-                    04 / RECOVERY STRATEGY
-                </h3>
-
-                <div style={grid}>
-                    <RuleEditor
-                        title="IF RECOVERY — RULE 1"
-                        rule={recRule1}
-                        setRule={setRecRule1}
-                    />
-
-                    <RuleEditor
-                        title="ELSE IF RECOVERY — RULE 2"
-                        rule={recRule2}
-                        setRule={setRecRule2}
-                    />
-                </div>
-
-                <div style={{ marginTop: 15 }}>
-                    <Analysis
-                        title="RECOVERY MARKET ANALYSIS"
-                        mode={recMode}
-                        setMode={setRecMode}
-                        pattern={recPattern}
-                        setPattern={setRecPattern}
-                        digit={recDigit}
-                        setDigit={setRecDigit}
-                        op={recOp}
-                        setOp={setRecOp}
-                        pct={recPct}
-                        setPct={setRecPct}
-                        count={recTicks}
-                        setCount={setRecTicks}
-                    />
-                </div>
-
-                <div style={{ marginTop: 15 }}>
-                    <label style={label}>RECOVERY CONTRACT</label>
-                    <select
-                        style={field}
-                        value={recType}
-                        onChange={e => setRecType(e.target.value)}
-                    >
-                        <option value="same">Same as Initial Contract</option>
-                        {contractOptions}
-                    </select>
-
-                    {recType !== 'same' && needBarrier(recType) && (
-                        <>
-                            <label style={label}>RECOVERY PREDICTION</label>
                             <select
-                                style={field}
-                                value={recBarrier}
-                                onChange={e => setRecBarrier(e.target.value)}
+                                style={{ ...sel, flex: 1 }}
+                                value={symbol}
+                                onChange={e => setSymbol(e.target.value)}
                             >
-                                {[0,1,2,3,4,5,6,7,8,9].map(n => (
-                                    <option key={n} value={n}>{n}</option>
+                                {MARKETS.map(m => (
+                                    <option key={m[0]} value={m[0]}>
+                                        {m[1]} Index
+                                    </option>
                                 ))}
                             </select>
-                        </>
-                    )}
-                </div>
-            </div>
-
-            {/* LIVE MARKET MONITOR */}
-            <div style={{ ...card, marginBottom: 16 }}>
-                <h3 style={heading}>05 / LIVE MARKET MONITOR</h3>
-
-                <div style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: 7,
-                    minHeight: 42,
-                    alignItems: 'center',
-                }}>
-                    {digits.length ? digits.map((d, i) => (
-                        <div
-                            key={i}
-                            style={{
-                                width: 32,
-                                height: 32,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                background: '#17283b',
-                                border: `1px solid ${theme.border}`,
-                                borderRadius: 7,
-                                fontWeight: 900,
-                            }}
-                        >
-                            {d}
                         </div>
-                    )) : (
-                        <span style={{
-                            color: theme.muted,
-                            fontSize: 13,
+
+                        <div style={row}>
+                            Trade type:
+
+                            <select
+                                style={sel}
+                                value={['CALL', 'PUT'].includes(type) ? 'updown' : 'digits'}
+                                onChange={e => setType(
+                                    e.target.value === 'updown'
+                                        ? 'CALL'
+                                        : 'DIGITOVER'
+                                )}
+                            >
+                                <option value="updown">Up / Down</option>
+                                <option value="digits">Digits</option>
+                            </select>
+
+                            <select
+                                style={sel}
+                                value={type}
+                                onChange={e => setType(e.target.value)}
+                            >
+                                {contractOptions}
+                            </select>
+
+                            {needBarrier(type) && (
+                                <select
+                                    style={sel}
+                                    value={barrier}
+                                    onChange={e => setBarrier(e.target.value)}
+                                >
+                                    {[0,1,2,3,4,5,6,7,8,9].map(n => (
+                                        <option key={n} value={n}>{n}</option>
+                                    ))}
+                                </select>
+                            )}
+                        </div>
+
+                        <div style={row}>
+                            Recovery Mode:
+                            {Toggle(recoveryMode, setRecoveryMode)}
+                        </div>
+
+                        <div style={row}>
+                            Hedging:
+                            {Toggle(hedging, setHedging)}
+                        </div>
+
+                        <div style={{
+                            padding: 12,
+                            background: '#f0fdfa',
+                            borderRadius: 9,
+                            color: '#0f766e',
+                            fontSize: 12,
+                            lineHeight: 1.6
                         }}>
-                            Waiting for market data...
+                            Recovery Mode controls whether the bot uses
+                            recovery rules and recovery purchase settings
+                            after a losing trade.
+                        </div>
+                    </div>
+                </div>
+
+                {/* BOT PARAMETERS */}
+                <div style={card}>
+                    <div style={head}>
+                        <span>☰ BOT PARAMETERS</span>
+                    </div>
+
+                    <div style={body}>
+                        <div style={row}>
+                            Stake:
+                            <input
+                                style={num}
+                                type="number"
+                                min="0.01"
+                                step="0.01"
+                                value={stake}
+                                disabled={running}
+                                onChange={e => setStake(e.target.value)}
+                            />
+                            <span style={{ color: '#0f766e', fontSize: 11 }}>USD</span>
+                        </div>
+
+                        <div style={row}>
+                            Take profit:
+                            <input
+                                style={num}
+                                type="number"
+                                min="0.01"
+                                value={tp}
+                                disabled={running}
+                                onChange={e => setTp(e.target.value)}
+                            />
+                            <span style={{ color: '#0f766e', fontSize: 11 }}>USD</span>
+                        </div>
+
+                        <div style={row}>
+                            Stop loss:
+                            <input
+                                style={num}
+                                type="number"
+                                min="0.01"
+                                value={sl}
+                                disabled={running}
+                                onChange={e => setSl(e.target.value)}
+                            />
+                            <span style={{ color: '#0f766e', fontSize: 11 }}>USD</span>
+                        </div>
+
+                        <div style={row}>
+                            Martingale:
+                            {Toggle(martOn, setMartOn)}
+
+                            ×
+
+                            <input
+                                style={num}
+                                type="number"
+                                min="1"
+                                step="0.1"
+                                value={martingale}
+                                disabled={running}
+                                onChange={e => setMartingale(e.target.value)}
+                            />
+                        </div>
+
+                        <div style={row}>
+                            Duration:
+
+                            <select style={sel} value="ticks" disabled>
+                                <option value="ticks">Ticks</option>
+                            </select>
+
+                            <input
+                                style={num}
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={ticks}
+                                disabled={running}
+                                onChange={e => setTicks(e.target.value)}
+                            />
+                        </div>
+
+                        <div style={row}>
+                            Max stake:
+
+                            <input
+                                style={num}
+                                type="number"
+                                min="0.01"
+                                value={maxStake}
+                                disabled={running}
+                                onChange={e => setMaxStake(e.target.value)}
+                            />
+                        </div>
+
+                        <div style={row}>
+                            Max trades:
+
+                            <input
+                                style={num}
+                                type="number"
+                                min="0"
+                                value={maxRuns}
+                                disabled={running}
+                                onChange={e => setMaxRuns(e.target.value)}
+                            />
+
+                            <span style={{ fontSize: 11, color: '#64748b' }}>
+                                0 = unlimited
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                {/* PURCHASE AND ANALYSIS */}
+                <div style={card}>
+                    <div style={head}>
+                        <span>🛒 PURCHASE & ANALYSIS</span>
+
+                        <span style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            fontSize: 12,
+                            letterSpacing: 0
+                        }}>
+                            Analysis
+                            {Toggle(enableAnalysis, setEnableAnalysis)}
                         </span>
-                    )}
+                    </div>
+
+                    <div style={body}>
+                        <div style={row}>
+                            Initial purchase:
+
+                            <select
+                                style={sel}
+                                value={type}
+                                disabled={running}
+                                onChange={e => setType(e.target.value)}
+                            >
+                                {contractOptions}
+                            </select>
+
+                            {needBarrier(type) && (
+                                <select
+                                    style={sel}
+                                    value={barrier}
+                                    disabled={running}
+                                    onChange={e => setBarrier(e.target.value)}
+                                >
+                                    {[0,1,2,3,4,5,6,7,8,9].map(n => (
+                                        <option key={n} value={n}>{n}</option>
+                                    ))}
+                                </select>
+                            )}
+                        </div>
+
+                        {recoveryMode && (
+                            <div style={row}>
+                                Recovery purchase:
+
+                                <select
+                                    style={sel}
+                                    value={recType}
+                                    disabled={running}
+                                    onChange={e => setRecType(e.target.value)}
+                                >
+                                    <option value="same">Same as initial</option>
+                                    {contractOptions}
+                                </select>
+
+                                {recType !== 'same' && needBarrier(recType) && (
+                                    <select
+                                        style={sel}
+                                        value={recBarrier}
+                                        disabled={running}
+                                        onChange={e => setRecBarrier(e.target.value)}
+                                    >
+                                        {[0,1,2,3,4,5,6,7,8,9].map(n => (
+                                            <option key={n} value={n}>{n}</option>
+                                        ))}
+                                    </select>
+                                )}
+                            </div>
+                        )}
+
+                        {enableAnalysis && (
+                            <>
+                                {ruleEditor('IF — Initial Rule 1', initRule1, setInitRule1)}
+                                {ruleEditor('ELSE IF — Initial Rule 2', initRule2, setInitRule2)}
+
+                                {analysis(
+                                    'Initial Analysis',
+                                    initMode,
+                                    setInitMode,
+                                    initPattern,
+                                    setInitPattern,
+                                    initDigit,
+                                    setInitDigit,
+                                    initOp,
+                                    setInitOp,
+                                    initPct,
+                                    setInitPct,
+                                    initTicks,
+                                    setInitTicks
+                                )}
+
+                                {recoveryMode && (
+                                    <>
+                                        {ruleEditor('IF — Recovery Rule 1', recRule1, setRecRule1)}
+                                        {ruleEditor('ELSE IF — Recovery Rule 2', recRule2, setRecRule2)}
+
+                                        {analysis(
+                                            'Recovery Analysis',
+                                            recMode,
+                                            setRecMode,
+                                            recPattern,
+                                            setRecPattern,
+                                            recDigit,
+                                            setRecDigit,
+                                            recOp,
+                                            setRecOp,
+                                            recPct,
+                                            setRecPct,
+                                            recTicks,
+                                            setRecTicks
+                                        )}
+                                    </>
+                                )}
+                            </>
+                        )}
+
+                        {!enableAnalysis && (
+                            <div style={{
+                                padding: 12,
+                                background: '#f8fafc',
+                                borderRadius: 9,
+                                fontSize: 12,
+                                color: '#64748b'
+                            }}>
+                                Analysis is disabled. The bot will purchase
+                                using the selected contract settings without
+                                waiting for custom analysis rules.
+                            </div>
+                        )}
+                    </div>
                 </div>
-            </div>
 
-            {/* BOT CONTROL */}
-            <div style={{
-                ...card,
-                borderColor: running ? theme.green : theme.border,
-                background: '#0b1423',
-            }}>
-                <h3 style={heading}>06 / BOT CONTROL CENTER</h3>
+                {/* BOT CONTROL */}
+                <div style={card}>
+                    <div style={head}>
+                        <span>▶ BOT CONTROL</span>
 
-                <div style={{
-                    padding: 13,
-                    borderRadius: 9,
-                    background: '#080f1d',
-                    color: theme.muted,
-                    fontSize: 13,
-                    marginBottom: 15,
-                    overflowWrap: 'anywhere',
-                }}>
-                    <strong style={{ color: theme.text }}>STATUS: </strong>
-                    {status}
-                </div>
+                        <span style={{
+                            color: running ? '#00e676' : '#94a3b8',
+                            fontSize: 12
+                        }}>
+                            {running ? '● RUNNING' : '● STOPPED'}
+                        </span>
+                    </div>
 
-                <div style={{
-                    display: 'flex',
-                    gap: 10,
-                    flexWrap: 'wrap',
-                    marginBottom: 15,
-                }}>
-                    {!running ? (
-                        <button
-                            style={{
-                                ...actionButton(theme.green, '#04140b'),
-                                flex: 2,
-                                minWidth: 160,
-                                fontSize: 15,
-                            }}
-                            onClick={run}
-                        >
-                            ▶ START QUICK BOT
-                        </button>
-                    ) : (
-                        <button
-                            style={{
-                                ...actionButton(theme.red),
-                                flex: 2,
-                                minWidth: 160,
-                                fontSize: 15,
-                            }}
-                            onClick={() => {
-                                stopRef.current = true;
-                                setStatus(
-                                    'Stopping after current contract settles...'
-                                );
-                            }}
-                        >
-                            ■ STOP QUICK BOT
-                        </button>
-                    )}
+                    <div style={body}>
+                        <div style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
+                            gap: 10,
+                            marginBottom: 16
+                        }}>
+                            <div style={{
+                                background: '#f0fdfa',
+                                padding: 12,
+                                borderRadius: 10
+                            }}>
+                                <div style={{ fontSize: 11, color: '#64748b' }}>
+                                    TOTAL TRADES
+                                </div>
+                                <div style={{
+                                    fontSize: 23,
+                                    fontWeight: 900,
+                                    color: '#0f766e'
+                                }}>
+                                    {runs}
+                                </div>
+                            </div>
 
-                    <button
-                        style={actionButton('#1d3d59')}
-                        onClick={saveConfig}
-                    >
-                        ↓ EXPORT SETTINGS
-                    </button>
+                            <div style={{
+                                background: '#f0fdfa',
+                                padding: 12,
+                                borderRadius: 10
+                            }}>
+                                <div style={{ fontSize: 11, color: '#64748b' }}>
+                                    SESSION PROFIT
+                                </div>
+                                <div style={{
+                                    fontSize: 23,
+                                    fontWeight: 900,
+                                    color: profit >= 0 ? '#059669' : '#dc2626'
+                                }}>
+                                    ${profit.toFixed(2)}
+                                </div>
+                            </div>
+                        </div>
 
-                    <label style={{
-                        ...actionButton('#243348'),
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                    }}>
-                        ↑ IMPORT SETTINGS
-                        <input
-                            type="file"
-                            accept=".json"
-                            hidden
-                            onChange={loadConfig}
-                        />
-                    </label>
-                </div>
+                        <div style={{
+                            background: isRecovery ? '#fff7ed' : '#f0fdfa',
+                            padding: 12,
+                            borderRadius: 10,
+                            marginBottom: 14,
+                            border: `1px solid ${isRecovery ? '#fed7aa' : '#99f6e4'}`
+                        }}>
+                            <div style={{
+                                fontSize: 11,
+                                color: '#64748b',
+                                marginBottom: 4
+                            }}>
+                                CURRENT STRATEGY
+                            </div>
 
-                <div style={{
-                    color: theme.muted,
-                    fontSize: 11,
-                    lineHeight: 1.6,
-                }}>
-                    QuickBot executes purchases through your connected Deriv
-                    account. Test your configuration on a demo account first.
-                    Martingale increases exposure after losses and does not
-                    guarantee recovery.
+                            <strong style={{
+                                color: isRecovery ? '#c2410c' : '#0f766e'
+                            }}>
+                                {isRecovery ? 'RECOVERY MODE' : 'INITIAL MODE'}
+                            </strong>
+                        </div>
+
+                        {!!digits.length && (
+                            <div style={{ marginBottom: 14 }}>
+                                <div style={{
+                                    fontSize: 11,
+                                    color: '#64748b',
+                                    marginBottom: 8
+                                }}>
+                                    RECENT MARKET DIGITS
+                                </div>
+
+                                <div style={{
+                                    display: 'flex',
+                                    flexWrap: 'wrap',
+                                    gap: 5
+                                }}>
+                                    {digits.map((d, i) => (
+                                        <span
+                                            key={i}
+                                            style={{
+                                                width: 28,
+                                                height: 28,
+                                                borderRadius: 7,
+                                                background: '#f0fdfa',
+                                                border: '1px solid #99f6e4',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                fontWeight: 800,
+                                                color: '#0f766e'
+                                            }}
+                                        >
+                                            {d}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        <div style={{
+                            padding: 12,
+                            background: '#f8fafc',
+                            borderRadius: 9,
+                            color: '#475569',
+                            fontSize: 12,
+                            lineHeight: 1.6,
+                            minHeight: 45,
+                            marginBottom: 16
+                        }}>
+                            {status}
+                        </div>
+
+                        {!running ? (
+                            <button
+                                onClick={run}
+                                style={{
+                                    width: '100%',
+                                    padding: 15,
+                                    border: 0,
+                                    borderRadius: 10,
+                                    background: '#00c853',
+                                    color: '#04150a',
+                                    fontWeight: 900,
+                                    cursor: 'pointer',
+                                    fontSize: 15
+                                }}
+                            >
+                                ▶ START QUICK BOT
+                            </button>
+                        ) : (
+                            <button
+                                onClick={stop}
+                                style={{
+                                    width: '100%',
+                                    padding: 15,
+                                    border: 0,
+                                    borderRadius: 10,
+                                    background: '#ff1744',
+                                    color: '#fff',
+                                    fontWeight: 900,
+                                    cursor: 'pointer',
+                                    fontSize: 15
+                                }}
+                            >
+                                ■ STOP QUICK BOT
+                            </button>
+                        )}
+
+                        <div style={{
+                            fontSize: 11,
+                            color: '#64748b',
+                            marginTop: 12,
+                            lineHeight: 1.5
+                        }}>
+                            Stop prevents the next trade. An already-open
+                            contract is allowed to settle before the bot exits.
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
