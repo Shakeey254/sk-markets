@@ -136,12 +136,84 @@ const QuickBot = () => {
     );
 
     const [running, setRunning] = useState(false);
-    const [status, setStatus] = useState('Stopped');
+    const [recovery, setRecovery] = useState(false);
+    const [status, setStatus] = useState('Bot is ready');
     const [profit, setProfit] = useState(0);
     const [digits, setDigits] = useState<number[]>([]);
     const [runs, setRuns] = useState(0);
 
     const stopRef = React.useRef(false);
+
+    const theme = {
+        background: '#080d18',
+        panel: '#101827',
+        panel2: '#0b1423',
+        border: '#26364c',
+        text: '#e5edf7',
+        muted: '#8da0b8',
+        green: '#00e676',
+        red: '#ff4757',
+        blue: '#38bdf8',
+        yellow: '#fbbf24',
+    };
+
+    const card: React.CSSProperties = {
+        background: theme.panel,
+        border: `1px solid ${theme.border}`,
+        borderRadius: 14,
+        padding: 16,
+        minWidth: 0,
+    };
+
+    const field: React.CSSProperties = {
+        width: '100%',
+        boxSizing: 'border-box',
+        padding: '11px 12px',
+        marginTop: 7,
+        marginBottom: 13,
+        background: '#080f1d',
+        border: `1px solid ${theme.border}`,
+        borderRadius: 8,
+        color: theme.text,
+        outline: 'none',
+        fontSize: 14,
+    };
+
+    const label: React.CSSProperties = {
+        display: 'block',
+        color: theme.muted,
+        fontSize: 12,
+        fontWeight: 700,
+        letterSpacing: '.4px',
+    };
+
+    const heading: React.CSSProperties = {
+        color: theme.text,
+        fontSize: 15,
+        fontWeight: 900,
+        margin: '0 0 15px',
+    };
+
+    const grid: React.CSSProperties = {
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))',
+        gap: 14,
+    };
+
+    const actionButton = (
+        background: string,
+        color = '#ffffff'
+    ): React.CSSProperties => ({
+        border: 'none',
+        borderRadius: 9,
+        padding: '12px 18px',
+        background,
+        color,
+        fontWeight: 900,
+        fontSize: 13,
+        cursor: 'pointer',
+        minHeight: 42,
+    });
 
     const conditionMet = (
         ds: number[],
@@ -198,37 +270,26 @@ const QuickBot = () => {
         switch (rule.check) {
             case 'allGreater':
                 return last.every(d => d > value);
-
             case 'allLess':
                 return last.every(d => d < value);
-
             case 'allEven':
                 return last.every(d => d % 2 === 0);
-
             case 'allOdd':
                 return last.every(d => d % 2 === 1);
-
             case 'sumGreater':
                 return last.reduce((a, b) => a + b, 0) > value;
-
             case 'sumLess':
                 return last.reduce((a, b) => a + b, 0) < value;
-
             case 'contains':
                 return last.includes(value);
-
             case 'notContains':
                 return !last.includes(value);
-
             case 'lastEquals':
                 return last[last.length - 1] === value;
-
             case 'lastGreater':
                 return last[last.length - 1] > value;
-
             case 'lastLess':
                 return last[last.length - 1] < value;
-
             default:
                 return false;
         }
@@ -261,50 +322,46 @@ const QuickBot = () => {
             !Number.isInteger(maximumRuns) ||
             maximumRuns < 0
         ) {
-            setStatus('❌ Check your stake, TP, SL, multiplier, max stake and duration.');
+            setStatus('Invalid settings. Check your trading parameters.');
             return;
         }
 
         stopRef.current = false;
         setRunning(true);
+        setRecovery(false);
         setProfit(0);
         setRuns(0);
         setDigits([]);
 
         let total = 0;
         let currentStake = initialStake;
-        let recovery = false;
+        let isRecovery = false;
         let runCount = 0;
 
         try {
             while (!stopRef.current) {
                 if (total >= takeProfit) {
-                    setStatus(`🎯 Take Profit hit: $${total.toFixed(2)}`);
+                    setStatus(`Take Profit reached: $${total.toFixed(2)}`);
                     break;
                 }
 
                 if (total <= -Math.abs(stopLoss)) {
-                    setStatus(`🛑 Stop Loss hit: $${total.toFixed(2)}`);
+                    setStatus(`Stop Loss reached: $${total.toFixed(2)}`);
                     break;
                 }
 
-                if (
-                    maximumRuns > 0 &&
-                    runCount >= maximumRuns
-                ) {
-                    setStatus(`🏁 Max runs reached: ${runCount}`);
+                if (maximumRuns > 0 && runCount >= maximumRuns) {
+                    setStatus(`Maximum trades reached: ${runCount}`);
                     break;
                 }
 
                 if (currentStake > stakeLimit) {
-                    setStatus(
-                        `🛑 Max stake reached: $${currentStake.toFixed(2)}`
-                    );
+                    setStatus('Maximum stake reached. Trading stopped.');
                     break;
                 }
 
                 const analysisCount = Number(
-                    recovery ? recTicks : initTicks
+                    isRecovery ? recTicks : initTicks
                 );
 
                 if (
@@ -312,14 +369,14 @@ const QuickBot = () => {
                     analysisCount < 1 ||
                     analysisCount > 5000
                 ) {
-                    setStatus('❌ Analysis ticks must be between 1 and 5000.');
+                    setStatus('Analysis ticks must be between 1 and 5000.');
                     break;
                 }
 
                 setStatus(
-                    recovery
-                        ? '🔎 Waiting for recovery condition...'
-                        : '🔎 Waiting for initial condition...'
+                    isRecovery
+                        ? 'Waiting for recovery signal...'
+                        : 'Scanning for initial signal...'
                 );
 
                 const ds = await getDigits(
@@ -329,16 +386,16 @@ const QuickBot = () => {
 
                 if (stopRef.current) break;
 
-                if (!ds || ds.length === 0) {
-                    setStatus('🟡 Waiting for market data...');
+                if (!ds || !ds.length) {
+                    setStatus('Waiting for market data...');
                     await sleep(1000);
                     continue;
                 }
 
                 setDigits(ds.slice(-20));
 
-                const rule1 = recovery ? recRule1 : initRule1;
-                const rule2 = recovery ? recRule2 : initRule2;
+                const rule1 = isRecovery ? recRule1 : initRule1;
+                const rule2 = isRecovery ? recRule2 : initRule2;
 
                 const hasRules = rule1.enabled || rule2.enabled;
 
@@ -355,7 +412,7 @@ const QuickBot = () => {
                 }
 
                 if (!hasRules) {
-                    const condition = recovery
+                    const condition = isRecovery
                         ? conditionMet(
                             ds.slice(-analysisCount),
                             recMode,
@@ -383,18 +440,18 @@ const QuickBot = () => {
 
                 const useType = matchedRule
                     ? matchedRule.contract
-                    : recovery && recType !== 'same'
+                    : isRecovery && recType !== 'same'
                         ? recType
                         : type;
 
                 const useBarrier = matchedRule
                     ? matchedRule.barrier
-                    : recovery && recType !== 'same'
+                    : isRecovery && recType !== 'same'
                         ? recBarrier
                         : barrier;
 
                 setStatus(
-                    `Buying ${useType} — stake $${currentStake.toFixed(2)}...`
+                    `Purchasing ${useType} with $${currentStake.toFixed(2)}...`
                 );
 
                 const contract = await buyContract(
@@ -408,31 +465,29 @@ const QuickBot = () => {
                 runCount++;
                 setRuns(runCount);
 
-                setStatus(
-                    `⏳ Contract ${contract.contract_id} running...`
-                );
+                setStatus(`Contract ${contract.contract_id} is running...`);
 
-                // Wait for the current contract to settle.
-                // Stopping prevents another purchase, but does not abandon
-                // the result of an already purchased contract.
+                // Always wait for the purchased contract to settle.
                 const result = await waitProfit(contract.contract_id);
 
                 total += result;
                 setProfit(total);
 
                 if (result > 0) {
-                    recovery = false;
+                    isRecovery = false;
+                    setRecovery(false);
                     currentStake = initialStake;
 
                     setStatus(
-                        `✅ Win +$${result.toFixed(2)} | Total $${total.toFixed(2)}`
+                        `WIN +$${result.toFixed(2)} | Total $${total.toFixed(2)}`
                     );
                 } else {
-                    recovery = true;
+                    isRecovery = true;
+                    setRecovery(true);
                     currentStake *= multiplier;
 
                     setStatus(
-                        `❌ Loss $${result.toFixed(2)} | Next stake $${currentStake.toFixed(2)}`
+                        `LOSS $${result.toFixed(2)} | Next stake $${currentStake.toFixed(2)}`
                     );
                 }
 
@@ -442,10 +497,10 @@ const QuickBot = () => {
             }
 
             if (stopRef.current) {
-                setStatus('■ Bot stopped. Current contract has settled.');
+                setStatus('Bot stopped. Current contract has settled.');
             }
         } catch (e: any) {
-            setStatus(`❌ ${e?.message || 'Bot failed. Check your connection.'}`);
+            setStatus(e?.message || 'Bot failed. Check your connection.');
         } finally {
             setRunning(false);
         }
@@ -466,45 +521,37 @@ const QuickBot = () => {
         count,
         setCount,
     }: any) => (
-        <div
-            style={{
-                border: '1px solid #334155',
-                borderRadius: 12,
-                padding: 14,
-                marginBottom: 14,
-            }}
-        >
-            <h3>{title}</h3>
+        <div style={{ ...card, background: theme.panel2 }}>
+            <h4 style={heading}>{title}</h4>
 
-            <label>Analysis Type</label>
-
+            <label style={label}>ANALYSIS TYPE</label>
             <select
-                style={inp}
+                style={field}
                 value={mode}
                 onChange={e => setMode(e.target.value)}
             >
-                <option value="none">No Analysis (buy immediately)</option>
+                <option value="none">No Analysis</option>
                 <option value="pattern">Pattern Analysis</option>
                 <option value="percentage">Percentage Analysis</option>
             </select>
 
             {mode === 'pattern' && (
                 <>
-                    <label>Last Digits Pattern (e.g. 0,1,2)</label>
+                    <label style={label}>DIGIT PATTERN</label>
                     <input
-                        style={inp}
+                        style={field}
                         value={pattern}
                         onChange={e => setPattern(e.target.value)}
+                        placeholder="Example: 0,1,2"
                     />
                 </>
             )}
 
             {mode === 'percentage' && (
                 <>
-                    <label>Digit</label>
-
+                    <label style={label}>TARGET DIGIT</label>
                     <select
-                        style={inp}
+                        style={field}
                         value={digit}
                         onChange={e => setDigit(e.target.value)}
                     >
@@ -513,10 +560,9 @@ const QuickBot = () => {
                         ))}
                     </select>
 
-                    <label>Condition</label>
-
+                    <label style={label}>CONDITION</label>
                     <select
-                        style={inp}
+                        style={field}
                         value={op}
                         onChange={e => setOp(e.target.value)}
                     >
@@ -525,17 +571,20 @@ const QuickBot = () => {
                         <option value="=">Equal to</option>
                     </select>
 
-                    <Num
-                        label="Percentage %"
+                    <label style={label}>PERCENTAGE (%)</label>
+                    <input
+                        type="number"
+                        style={field}
                         value={pct}
-                        set={setPct}
+                        onChange={e => setPct(e.target.value)}
                     />
 
-                    <Num
-                        label="Analyze Last Ticks"
+                    <label style={label}>ANALYZE LAST TICKS</label>
+                    <input
+                        type="number"
+                        style={field}
                         value={count}
-                        set={setCount}
-                        step="1"
+                        onChange={e => setCount(e.target.value)}
                     />
                 </>
             )}
@@ -551,49 +600,36 @@ const QuickBot = () => {
         rule: TRule;
         setRule: (r: TRule) => void;
     }) => (
-        <div
-            style={{
-                border: '1px solid #00c853',
-                borderRadius: 12,
-                padding: 14,
-                marginBottom: 14,
-            }}
-        >
-            <label style={{ fontWeight: 900 }}>
+        <div style={{ ...card, background: theme.panel2 }}>
+            <label style={{ ...label, color: theme.text, fontSize: 13 }}>
                 <input
                     type="checkbox"
                     checked={rule.enabled}
                     onChange={e =>
-                        setRule({
-                            ...rule,
-                            enabled: e.target.checked,
-                        })
+                        setRule({ ...rule, enabled: e.target.checked })
                     }
                 />{' '}
                 {title}
             </label>
 
             {rule.enabled && (
-                <>
-                    <Num
-                        label="IF last"
+                <div style={{ marginTop: 14 }}>
+                    <label style={label}>IF LAST N DIGITS</label>
+                    <input
+                        type="number"
+                        style={field}
                         value={rule.count}
-                        set={(v: string) =>
-                            setRule({ ...rule, count: v })
+                        onChange={e =>
+                            setRule({ ...rule, count: e.target.value })
                         }
-                        step="1"
                     />
 
-                    <label>Digits condition</label>
-
+                    <label style={label}>DIGIT CONDITION</label>
                     <select
-                        style={inp}
+                        style={field}
                         value={rule.check}
                         onChange={e =>
-                            setRule({
-                                ...rule,
-                                check: e.target.value,
-                            })
+                            setRule({ ...rule, check: e.target.value })
                         }
                     >
                         <option value="allGreater">All greater than</option>
@@ -610,26 +646,25 @@ const QuickBot = () => {
                     </select>
 
                     {!['allEven', 'allOdd'].includes(rule.check) && (
-                        <Num
-                            label="Value"
-                            value={rule.value}
-                            set={(v: string) =>
-                                setRule({ ...rule, value: v })
-                            }
-                            step="1"
-                        />
+                        <>
+                            <label style={label}>VALUE</label>
+                            <input
+                                type="number"
+                                style={field}
+                                value={rule.value}
+                                onChange={e =>
+                                    setRule({ ...rule, value: e.target.value })
+                                }
+                            />
+                        </>
                     )}
 
-                    <label>THEN Buy</label>
-
+                    <label style={label}>THEN BUY CONTRACT</label>
                     <select
-                        style={inp}
+                        style={field}
                         value={rule.contract}
                         onChange={e =>
-                            setRule({
-                                ...rule,
-                                contract: e.target.value,
-                            })
+                            setRule({ ...rule, contract: e.target.value })
                         }
                     >
                         {contractOptions}
@@ -637,16 +672,12 @@ const QuickBot = () => {
 
                     {needBarrier(rule.contract) && (
                         <>
-                            <label>Prediction</label>
-
+                            <label style={label}>PREDICTION</label>
                             <select
-                                style={inp}
+                                style={field}
                                 value={rule.barrier}
                                 onChange={e =>
-                                    setRule({
-                                        ...rule,
-                                        barrier: e.target.value,
-                                    })
+                                    setRule({ ...rule, barrier: e.target.value })
                                 }
                             >
                                 {[0,1,2,3,4,5,6,7,8,9].map(n => (
@@ -655,48 +686,25 @@ const QuickBot = () => {
                             </select>
                         </>
                     )}
-                </>
+                </div>
             )}
         </div>
     );
 
     const saveConfig = () => {
         const config = {
-            symbol,
-            type,
-            barrier,
-            stake,
-            tp,
-            sl,
-            martingale,
-            maxStake,
-            maxRuns,
-            ticks,
-            initMode,
-            initPattern,
-            initDigit,
-            initOp,
-            initPct,
-            initTicks,
-            recMode,
-            recPattern,
-            recDigit,
-            recOp,
-            recPct,
-            recTicks,
-            recType,
-            recBarrier,
-            initRule1,
-            initRule2,
-            recRule1,
-            recRule2,
+            symbol, type, barrier, stake, tp, sl, martingale,
+            maxStake, maxRuns, ticks,
+            initMode, initPattern, initDigit, initOp, initPct, initTicks,
+            recMode, recPattern, recDigit, recOp, recPct, recTicks,
+            recType, recBarrier,
+            initRule1, initRule2, recRule1, recRule2,
         };
 
         const url = URL.createObjectURL(
-            new Blob(
-                [JSON.stringify(config, null, 2)],
-                { type: 'application/json' }
-            )
+            new Blob([JSON.stringify(config, null, 2)], {
+                type: 'application/json',
+            })
         );
 
         const a = document.createElement('a');
@@ -704,12 +712,10 @@ const QuickBot = () => {
         a.download = 'sk-quick-bot.json';
         a.click();
 
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
-    const loadConfig = (
-        e: React.ChangeEvent<HTMLInputElement>
-    ) => {
+    const loadConfig = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
@@ -750,205 +756,416 @@ const QuickBot = () => {
                 if (d.recRule1) setRecRule1(d.recRule1);
                 if (d.recRule2) setRecRule2(d.recRule2);
 
-                setStatus('✅ Configuration loaded');
+                setStatus('Configuration loaded successfully');
             } catch {
-                setStatus('❌ Invalid configuration file');
+                setStatus('Invalid configuration file');
             }
         });
+
+        e.target.value = '';
     };
 
     return (
-        <div style={box}>
-            <h2>⚡ Quick Bot</h2>
+        <div style={{
+            ...box,
+            background: theme.background,
+            color: theme.text,
+            padding: 18,
+            borderRadius: 16,
+            border: `1px solid ${theme.border}`,
+        }}>
+            {/* HEADER */}
+            <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 12,
+                marginBottom: 20,
+            }}>
+                <div>
+                    <div style={{
+                        color: theme.green,
+                        fontSize: 11,
+                        fontWeight: 900,
+                        letterSpacing: 2,
+                    }}>
+                        SK MARKETS AUTOMATION
+                    </div>
 
-            <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-                <button
-                    style={{ ...btn, position: 'static' }}
-                    onClick={saveConfig}
-                >
-                    💾 Save
-                </button>
+                    <h2 style={{
+                        margin: '6px 0',
+                        fontSize: 25,
+                        fontWeight: 1000,
+                    }}>
+                        ⚡ QUICK BOT
+                    </h2>
 
-                <label
-                    style={{
-                        ...btn,
-                        position: 'static',
-                        textAlign: 'center',
-                    }}
-                >
-                    📂 Load
-                    <input
-                        type="file"
-                        accept=".json"
-                        hidden
-                        onChange={loadConfig}
-                    />
-                </label>
+                    <div style={{ color: theme.muted, fontSize: 12 }}>
+                        Automated digit trading strategy manager
+                    </div>
+                </div>
+
+                <div style={{
+                    padding: '9px 15px',
+                    borderRadius: 30,
+                    background: running ? '#063b29' : '#202b3a',
+                    border: `1px solid ${running ? theme.green : theme.border}`,
+                    color: running ? theme.green : theme.muted,
+                    fontWeight: 900,
+                    fontSize: 12,
+                }}>
+                    {running ? '● BOT RUNNING' : '● BOT STOPPED'}
+                </div>
             </div>
 
-            <h3>Trade Parameters</h3>
+            {/* SUMMARY */}
+            <div style={{ ...grid, marginBottom: 18 }}>
+                <div style={card}>
+                    <div style={label}>SESSION PROFIT / LOSS</div>
+                    <div style={{
+                        fontSize: 25,
+                        fontWeight: 1000,
+                        color: profit >= 0 ? theme.green : theme.red,
+                        marginTop: 9,
+                    }}>
+                        {profit >= 0 ? '+' : ''}${profit.toFixed(2)}
+                    </div>
+                </div>
 
-            <MarketSelect value={symbol} set={setSymbol} />
+                <div style={card}>
+                    <div style={label}>TOTAL TRADES</div>
+                    <div style={{
+                        fontSize: 25,
+                        fontWeight: 1000,
+                        marginTop: 9,
+                    }}>
+                        {runs}
+                    </div>
+                </div>
 
-            <ContractSelect
-                type={type}
-                setType={setType}
-                barrier={barrier}
-                setBarrier={setBarrier}
-            />
+                <div style={card}>
+                    <div style={label}>ACTIVE MARKET</div>
+                    <div style={{
+                        fontSize: 21,
+                        fontWeight: 1000,
+                        marginTop: 9,
+                    }}>
+                        {symbol}
+                    </div>
+                </div>
 
-            <h3>Bot Parameters</h3>
+                <div style={card}>
+                    <div style={label}>TRADING MODE</div>
+                    <div style={{
+                        fontSize: 17,
+                        fontWeight: 1000,
+                        marginTop: 12,
+                        color: recovery ? theme.yellow : theme.blue,
+                    }}>
+                        {recovery ? 'RECOVERY' : 'INITIAL'}
+                    </div>
+                </div>
+            </div>
 
-            <Num label="Stake (USD)" value={stake} set={setStake} />
-            <Num label="Take Profit (USD)" value={tp} set={setTp} />
-            <Num label="Stop Loss (USD)" value={sl} set={setSl} />
+            {/* TRADE CONFIGURATION */}
+            <div style={{ ...card, marginBottom: 16 }}>
+                <h3 style={heading}>01 / TRADE CONFIGURATION</h3>
 
-            <Num
-                label="Martingale Multiplier"
-                value={martingale}
-                set={setMartingale}
-                step="0.1"
-            />
+                <div style={grid}>
+                    <div>
+                        <label style={label}>MARKET</label>
+                        <div style={{ marginTop: 7 }}>
+                            <MarketSelect value={symbol} set={setSymbol} />
+                        </div>
+                    </div>
 
-            <Num
-                label="Max Stake (USD)"
-                value={maxStake}
-                set={setMaxStake}
-            />
+                    <div>
+                        <label style={label}>CONTRACT TYPE</label>
+                        <div style={{ marginTop: 7 }}>
+                            <ContractSelect
+                                type={type}
+                                setType={setType}
+                                barrier={barrier}
+                                setBarrier={setBarrier}
+                            />
+                        </div>
+                    </div>
 
-            <Num
-                label="Max Runs (0 = unlimited)"
-                value={maxRuns}
-                set={setMaxRuns}
-                step="1"
-            />
+                    <div>
+                        <label style={label}>TRADE DURATION (TICKS)</label>
+                        <input
+                            type="number"
+                            style={field}
+                            value={ticks}
+                            onChange={e => setTicks(e.target.value)}
+                        />
+                    </div>
+                </div>
+            </div>
 
-            <Num
-                label="Duration (ticks)"
-                value={ticks}
-                set={setTicks}
-                step="1"
-            />
+            {/* RISK MANAGEMENT */}
+            <div style={{ ...card, marginBottom: 16 }}>
+                <h3 style={heading}>02 / RISK MANAGEMENT</h3>
 
-            <h3>Initial Purchase Rules</h3>
+                <div style={grid}>
+                    {[
+                        ['Initial Stake ($)', stake, setStake],
+                        ['Take Profit ($)', tp, setTp],
+                        ['Stop Loss ($)', sl, setSl],
+                        ['Martingale Multiplier', martingale, setMartingale],
+                        ['Maximum Stake ($)', maxStake, setMaxStake],
+                        ['Maximum Trades (0 = unlimited)', maxRuns, setMaxRuns],
+                    ].map(([title, value, setter]: any) => (
+                        <div key={title}>
+                            <label style={label}>{title.toUpperCase()}</label>
+                            <input
+                                type="number"
+                                style={field}
+                                value={value}
+                                onChange={e => setter(e.target.value)}
+                            />
+                        </div>
+                    ))}
+                </div>
+            </div>
 
-            <RuleEditor
-                title="IF Rule 1"
-                rule={initRule1}
-                setRule={setInitRule1}
-            />
+            {/* INITIAL STRATEGY */}
+            <div style={{ ...card, marginBottom: 16 }}>
+                <h3 style={{ ...heading, color: theme.green }}>
+                    03 / INITIAL PURCHASE STRATEGY
+                </h3>
 
-            <RuleEditor
-                title="ELSE IF Rule 2"
-                rule={initRule2}
-                setRule={setInitRule2}
-            />
+                <div style={grid}>
+                    <RuleEditor
+                        title="IF — RULE 1"
+                        rule={initRule1}
+                        setRule={setInitRule1}
+                    />
 
-            <Analysis
-                title="Initial Analysis (used if rules OFF)"
-                mode={initMode}
-                setMode={setInitMode}
-                pattern={initPattern}
-                setPattern={setInitPattern}
-                digit={initDigit}
-                setDigit={setInitDigit}
-                op={initOp}
-                setOp={setInitOp}
-                pct={initPct}
-                setPct={setInitPct}
-                count={initTicks}
-                setCount={setInitTicks}
-            />
+                    <RuleEditor
+                        title="ELSE IF — RULE 2"
+                        rule={initRule2}
+                        setRule={setInitRule2}
+                    />
+                </div>
 
-            <h3>Recovery Purchase Rules</h3>
+                <div style={{ marginTop: 15 }}>
+                    <Analysis
+                        title="INITIAL MARKET ANALYSIS"
+                        mode={initMode}
+                        setMode={setInitMode}
+                        pattern={initPattern}
+                        setPattern={setInitPattern}
+                        digit={initDigit}
+                        setDigit={setInitDigit}
+                        op={initOp}
+                        setOp={setInitOp}
+                        pct={initPct}
+                        setPct={setInitPct}
+                        count={initTicks}
+                        setCount={setInitTicks}
+                    />
+                </div>
+            </div>
 
-            <RuleEditor
-                title="IF Recovery Rule 1"
-                rule={recRule1}
-                setRule={setRecRule1}
-            />
+            {/* RECOVERY STRATEGY */}
+            <div style={{ ...card, marginBottom: 16 }}>
+                <h3 style={{ ...heading, color: theme.yellow }}>
+                    04 / RECOVERY STRATEGY
+                </h3>
 
-            <RuleEditor
-                title="ELSE IF Recovery Rule 2"
-                rule={recRule2}
-                setRule={setRecRule2}
-            />
+                <div style={grid}>
+                    <RuleEditor
+                        title="IF RECOVERY — RULE 1"
+                        rule={recRule1}
+                        setRule={setRecRule1}
+                    />
 
-            <Analysis
-                title="Recovery Analysis (used if rules OFF)"
-                mode={recMode}
-                setMode={setRecMode}
-                pattern={recPattern}
-                setPattern={setRecPattern}
-                digit={recDigit}
-                setDigit={setRecDigit}
-                op={recOp}
-                setOp={setRecOp}
-                pct={recPct}
-                setPct={setRecPct}
-                count={recTicks}
-                setCount={setRecTicks}
-            />
+                    <RuleEditor
+                        title="ELSE IF RECOVERY — RULE 2"
+                        rule={recRule2}
+                        setRule={setRecRule2}
+                    />
+                </div>
 
-            <label>Recovery Contract</label>
+                <div style={{ marginTop: 15 }}>
+                    <Analysis
+                        title="RECOVERY MARKET ANALYSIS"
+                        mode={recMode}
+                        setMode={setRecMode}
+                        pattern={recPattern}
+                        setPattern={setRecPattern}
+                        digit={recDigit}
+                        setDigit={setRecDigit}
+                        op={recOp}
+                        setOp={setRecOp}
+                        pct={recPct}
+                        setPct={setRecPct}
+                        count={recTicks}
+                        setCount={setRecTicks}
+                    />
+                </div>
 
-            <select
-                style={inp}
-                value={recType}
-                onChange={e => setRecType(e.target.value)}
-            >
-                <option value="same">Same as Initial</option>
-                {contractOptions}
-            </select>
-
-            {recType !== 'same' && needBarrier(recType) && (
-                <>
-                    <label>Recovery Prediction</label>
-
+                <div style={{ marginTop: 15 }}>
+                    <label style={label}>RECOVERY CONTRACT</label>
                     <select
-                        style={inp}
-                        value={recBarrier}
-                        onChange={e => setRecBarrier(e.target.value)}
+                        style={field}
+                        value={recType}
+                        onChange={e => setRecType(e.target.value)}
                     >
-                        {[0,1,2,3,4,5,6,7,8,9].map(n => (
-                            <option key={n} value={n}>{n}</option>
-                        ))}
+                        <option value="same">Same as Initial Contract</option>
+                        {contractOptions}
                     </select>
-                </>
-            )}
 
-            {!!digits.length && (
-                <p>Last digits: {digits.join(' ')}</p>
-            )}
+                    {recType !== 'same' && needBarrier(recType) && (
+                        <>
+                            <label style={label}>RECOVERY PREDICTION</label>
+                            <select
+                                style={field}
+                                value={recBarrier}
+                                onChange={e => setRecBarrier(e.target.value)}
+                            >
+                                {[0,1,2,3,4,5,6,7,8,9].map(n => (
+                                    <option key={n} value={n}>{n}</option>
+                                ))}
+                            </select>
+                        </>
+                    )}
+                </div>
+            </div>
 
-            <p>
-                Runs: {runs} | Session Profit:{' '}
-                <b style={{ color: profit >= 0 ? '#00e676' : '#ff5252' }}>
-                    ${profit.toFixed(2)}
-                </b>
-            </p>
+            {/* LIVE MARKET MONITOR */}
+            <div style={{ ...card, marginBottom: 16 }}>
+                <h3 style={heading}>05 / LIVE MARKET MONITOR</h3>
 
-            <p>{status}</p>
+                <div style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 7,
+                    minHeight: 42,
+                    alignItems: 'center',
+                }}>
+                    {digits.length ? digits.map((d, i) => (
+                        <div
+                            key={i}
+                            style={{
+                                width: 32,
+                                height: 32,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                background: '#17283b',
+                                border: `1px solid ${theme.border}`,
+                                borderRadius: 7,
+                                fontWeight: 900,
+                            }}
+                        >
+                            {d}
+                        </div>
+                    )) : (
+                        <span style={{
+                            color: theme.muted,
+                            fontSize: 13,
+                        }}>
+                            Waiting for market data...
+                        </span>
+                    )}
+                </div>
+            </div>
 
-            {!running ? (
-                <button style={btn} onClick={run}>
-                    ▶ RUN BOT
-                </button>
-            ) : (
-                <button
-                    style={{
-                        ...btn,
-                        background: '#ff1744',
-                        color: '#fff',
-                    }}
-                    onClick={() => {
-                        stopRef.current = true;
-                        setStatus('Stopping after current contract settles...');
-                    }}
-                >
-                    ■ STOP BOT
-                </button>
-            )}
+            {/* BOT CONTROL */}
+            <div style={{
+                ...card,
+                borderColor: running ? theme.green : theme.border,
+                background: '#0b1423',
+            }}>
+                <h3 style={heading}>06 / BOT CONTROL CENTER</h3>
+
+                <div style={{
+                    padding: 13,
+                    borderRadius: 9,
+                    background: '#080f1d',
+                    color: theme.muted,
+                    fontSize: 13,
+                    marginBottom: 15,
+                    overflowWrap: 'anywhere',
+                }}>
+                    <strong style={{ color: theme.text }}>STATUS: </strong>
+                    {status}
+                </div>
+
+                <div style={{
+                    display: 'flex',
+                    gap: 10,
+                    flexWrap: 'wrap',
+                    marginBottom: 15,
+                }}>
+                    {!running ? (
+                        <button
+                            style={{
+                                ...actionButton(theme.green, '#04140b'),
+                                flex: 2,
+                                minWidth: 160,
+                                fontSize: 15,
+                            }}
+                            onClick={run}
+                        >
+                            ▶ START QUICK BOT
+                        </button>
+                    ) : (
+                        <button
+                            style={{
+                                ...actionButton(theme.red),
+                                flex: 2,
+                                minWidth: 160,
+                                fontSize: 15,
+                            }}
+                            onClick={() => {
+                                stopRef.current = true;
+                                setStatus(
+                                    'Stopping after current contract settles...'
+                                );
+                            }}
+                        >
+                            ■ STOP QUICK BOT
+                        </button>
+                    )}
+
+                    <button
+                        style={actionButton('#1d3d59')}
+                        onClick={saveConfig}
+                    >
+                        ↓ EXPORT SETTINGS
+                    </button>
+
+                    <label style={{
+                        ...actionButton('#243348'),
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                    }}>
+                        ↑ IMPORT SETTINGS
+                        <input
+                            type="file"
+                            accept=".json"
+                            hidden
+                            onChange={loadConfig}
+                        />
+                    </label>
+                </div>
+
+                <div style={{
+                    color: theme.muted,
+                    fontSize: 11,
+                    lineHeight: 1.6,
+                }}>
+                    QuickBot executes purchases through your connected Deriv
+                    account. Test your configuration on a demo account first.
+                    Martingale increases exposure after losses and does not
+                    guarantee recovery.
+                </div>
+            </div>
         </div>
     );
 };
