@@ -92,111 +92,866 @@ const ContractSelect=({type,setType,barrier,setBarrier}:any)=>(<><label>Contract
 const Num=({label,value,set,step='0.01'}:any)=>(<><label>{label}</label><input style={inp} type='number' step={step} value={value} onChange={e=>set(e.target.value)}/></>);
 type TRule={enabled:boolean;check:string;count:string;value:string;contract:string;barrier:string};
 const emptyRule=(contract='DIGITOVER',barrier='5'):TRule=>({enabled:false,check:'allGreater',count:'3',value:'5',contract,barrier});
-const QuickBot=()=>{
-const [symbol,setSymbol]=useState('R_100');const [type,setType]=useState('DIGITOVER');const [barrier,setBarrier]=useState('5');
-const [stake,setStake]=useState('0.35');const [tp,setTp]=useState('5');const [sl,setSl]=useState('10');
-const [martingale,setMartingale]=useState('2');const [maxStake,setMaxStake]=useState('10');const [maxRuns,setMaxRuns]=useState('0');const [ticks,setTicks]=useState('5');
-const [initMode,setInitMode]=useState('percentage');const [initPattern,setInitPattern]=useState('0,1,2');const [initDigit,setInitDigit]=useState('5');
-const [initOp,setInitOp]=useState('<');const [initPct,setInitPct]=useState('10');const [initTicks,setInitTicks]=useState('100');
-const [recMode,setRecMode]=useState('percentage');const [recPattern,setRecPattern]=useState('9,8,7');const [recDigit,setRecDigit]=useState('5');
-const [recOp,setRecOp]=useState('>');const [recPct,setRecPct]=useState('10');const [recTicks,setRecTicks]=useState('100');
-const [recType,setRecType]=useState('same');const [recBarrier,setRecBarrier]=useState('5');
-const [initRule1,setInitRule1]=useState<TRule>(emptyRule('DIGITUNDER','5'));const [initRule2,setInitRule2]=useState<TRule>(emptyRule('DIGITOVER','4'));
-const [recRule1,setRecRule1]=useState<TRule>(emptyRule('DIGITUNDER','5'));const [recRule2,setRecRule2]=useState<TRule>(emptyRule('DIGITOVER','4'));
-const [running,setRunning]=useState(false);const [status,setStatus]=useState('Stopped');const [profit,setProfit]=useState(0);
-const [digits,setDigits]=useState<number[]>([]);const [runs,setRuns]=useState(0);const stopRef=React.useRef(false);
-const conditionMet=(ds:number[],mode:string,pattern:string,digit:string,op:string,pct:string)=>{
-if(mode==='none')return true;
-if(mode==='pattern'){const pat=pattern.split(/[,\s]+/).filter(Boolean).map(Number);return pat.length>0&&ds.length>=pat.length&&pat.every((d,i)=>ds[ds.length-pat.length+i]===d);}
-const p=(ds.filter(x=>x===Number(digit)).length/ds.length)*100;
-return op==='<'?p<Number(pct):op==='>'?p>Number(pct):Math.abs(p-Number(pct))<0.01;};
-const ruleMet=(ds:number[],rule:TRule)=>{
-const n=Math.max(1,Number(rule.count)||1);const last=ds.slice(-n);const v=Number(rule.value);
-if(last.length<n)return false;
-switch(rule.check){
-case 'allGreater':return last.every(d=>d>v);case 'allLess':return last.every(d=>d<v);
-case 'allEven':return last.every(d=>d%2===0);case 'allOdd':return last.every(d=>d%2===1);
-case 'sumGreater':return last.reduce((a,b)=>a+b,0)>v;case 'sumLess':return last.reduce((a,b)=>a+b,0)<v;
-case 'contains':return last.includes(v);case 'notContains':return !last.includes(v);
-case 'lastEquals':return last[last.length-1]===v;case 'lastGreater':return last[last.length-1]>v;
-case 'lastLess':return last[last.length-1]<v;default:return false;}};
-const run=async()=>{
-stopRef.current=false;setRunning(true);setProfit(0);setRuns(0);
-let total=0,currentStake=Number(stake),recovery=false,runCount=0;
-try{while(!stopRef.current){
-if(total>=Number(tp)){setStatus(`🎯 Take Profit hit: $${total.toFixed(2)}`);break;}
-if(total<=-Math.abs(Number(sl))){setStatus(`🛑 Stop Loss hit: $${total.toFixed(2)}`);break;}
-if(Number(maxRuns)>0&&runCount>=Number(maxRuns)){setStatus(`🏁 Max runs reached: ${runCount}`);break;}
-if(currentStake>Number(maxStake)){setStatus(`🛑 Max stake reached: $${currentStake.toFixed(2)}`);break;}
-const count=Number(recovery?recTicks:initTicks)||100;
-setStatus(recovery?'🔎 Waiting recovery condition...':'🔎 Waiting initial condition...');
-const ds=await getDigits(symbol,Math.max(count,20));setDigits(ds.slice(-20));
-const r1=recovery?recRule1:initRule1;const r2=recovery?recRule2:initRule2;
-const hasRules=r1.enabled||r2.enabled;
-const rule=r1.enabled&&ruleMet(ds,r1)?r1:r2.enabled&&ruleMet(ds,r2)?r2:null;
-if(hasRules&&!rule){await sleep(1000);continue;}
-if(!hasRules){const ok=recovery?conditionMet(ds.slice(-count),recMode,recPattern,recDigit,recOp,recPct):conditionMet(ds.slice(-count),initMode,initPattern,initDigit,initOp,initPct);if(!ok){await sleep(1000);continue;}}
-const useType=rule?rule.contract:(recovery&&recType!=='same'?recType:type);
-const useBarrier=rule?rule.barrier:(recovery&&recType!=='same'?recBarrier:barrier);
-setStatus(`Buying ${useType} stake $${currentStake.toFixed(2)}...`);
-const b=await buyContract(symbol,useType,Number(currentStake.toFixed(2)),Number(ticks),needBarrier(useType)?useBarrier:undefined);
-runCount++;setRuns(runCount);setStatus(`⏳ Contract ${b.contract_id} running...`);
-const p=await waitProfit(b.contract_id,stopRef);total+=p;setProfit(total);
-if(p>0){recovery=false;currentStake=Number(stake);setStatus(`✅ Win +$${p.toFixed(2)} | Total $${total.toFixed(2)}`);}
-else{recovery=true;currentStake*=Number(martingale||1);setStatus(`❌ Loss $${p.toFixed(2)} | Next stake $${currentStake.toFixed(2)}`);}
-await sleep(500);
-}}catch(e:any){setStatus(`❌ ${e?.message||'Failed. Login first.'}`);}
-setRunning(false);};
-const Analysis=({title,mode,setMode,pattern,setPattern,digit,setDigit,op,setOp,pct,setPct,count,setCount}:any)=>(
-<div style={{border:'1px solid #334155',borderRadius:12,padding:14,marginBottom:14}}><h3>{title}</h3>
-<label>Analysis Type</label><select style={inp} value={mode} onChange={e=>setMode(e.target.value)}>
-<option value='none'>No Analysis (buy immediately)</option><option value='pattern'>Pattern Analysis</option><option value='percentage'>Percentage Analysis</option></select>
-{mode==='pattern'&&<><label>Last Digits Pattern (e.g. 0,1,2)</label><input style={inp} value={pattern} onChange={e=>setPattern(e.target.value)}/></>}
-{mode==='percentage'&&<><label>Digit</label><select style={inp} value={digit} onChange={e=>setDigit(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n=><option key={n}>{n}</option>)}</select>
-<label>Condition</label><select style={inp} value={op} onChange={e=>setOp(e.target.value)}><option value='<'>Less than</option><option value='>'>Greater than</option><option value='='>Equal to</option></select>
-<Num label='Percentage %' value={pct} set={setPct}/><Num label='Analyze Last Ticks' value={count} set={setCount} step='1'/></>}
-</div>);
-const RuleEditor=({title,rule,setRule}:{title:string;rule:TRule;setRule:(r:TRule)=>void})=>(
-<div style={{border:'1px solid #00c853',borderRadius:12,padding:14,marginBottom:14}}>
-<label style={{fontWeight:900}}><input type='checkbox' checked={rule.enabled} onChange={e=>setRule({...rule,enabled:e.target.checked})}/> {title}</label>
-{rule.enabled&&<><Num label='IF last' value={rule.count} set={(v:string)=>setRule({...rule,count:v})} step='1'/>
-<label>Digits condition</label><select style={inp} value={rule.check} onChange={e=>setRule({...rule,check:e.target.value})}>
-<option value='allGreater'>All greater than</option><option value='allLess'>All less than</option><option value='allEven'>All Even</option><option value='allOdd'>All Odd</option>
-<option value='sumGreater'>Sum greater than</option><option value='sumLess'>Sum less than</option><option value='contains'>Contains digit</option><option value='notContains'>Does not contain digit</option>
-<option value='lastEquals'>Last digit equals</option><option value='lastGreater'>Last digit greater than</option><option value='lastLess'>Last digit less than</option></select>
-{!['allEven','allOdd'].includes(rule.check)&&<Num label='Value' value={rule.value} set={(v:string)=>setRule({...rule,value:v})} step='1'/>}
-<label>THEN Buy</label><select style={inp} value={rule.contract} onChange={e=>setRule({...rule,contract:e.target.value})}>{contractOptions}</select>
-{needBarrier(rule.contract)&&<><label>Prediction</label><select style={inp} value={rule.barrier} onChange={e=>setRule({...rule,barrier:e.target.value})}>{[0,1,2,3,4,5,6,7,8,9].map(n=><option key={n}>{n}</option>)}</select></>}</>}
-</div>);
-const saveConfig=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({symbol,type,barrier,stake,tp,sl,martingale,maxStake,maxRuns,ticks,initRule1,initRule2,recRule1,recRule2},null,2)],{type:'application/json'}));a.download='sk-quick-bot.json';a.click();};
-const loadConfig=(e:React.ChangeEvent<HTMLInputElement>)=>{const f=e.target.files?.[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);
-setSymbol(d.symbol||'R_100');setType(d.type||'DIGITOVER');setBarrier(d.barrier||'5');setStake(d.stake||'0.35');setTp(d.tp||'5');setSl(d.sl||'10');
-setMartingale(d.martingale||'2');setMaxStake(d.maxStake||'10');setMaxRuns(d.maxRuns||'0');setTicks(d.ticks||'5');
-if(d.initRule1)setInitRule1(d.initRule1);if(d.initRule2)setInitRule2(d.initRule2);if(d.recRule1)setRecRule1(d.recRule1);if(d.recRule2)setRecRule2(d.recRule2);
-setStatus('✅ Config loaded');}catch{setStatus('❌ Invalid config file');}});};
-return(<div style={box}><h2>⚡ Quick Bot</h2>
-<div style={{display:'flex',gap:8,marginBottom:14}}><button style={{...btn,position:'static'}} onClick={saveConfig}>💾 Save</button>
-<label style={{...btn,position:'static',textAlign:'center'}}>📂 Load<input type='file' accept='.json' hidden onChange={loadConfig}/></label></div>
-<h3>Trade Parameters</h3><MarketSelect value={symbol} set={setSymbol}/>
-<ContractSelect type={type} setType={setType} barrier={barrier} setBarrier={setBarrier}/>
-<h3>Bot Parameters</h3>
-<Num label='Stake (USD)' value={stake} set={setStake}/><Num label='Take Profit (USD)' value={tp} set={setTp}/>
-<Num label='Stop Loss (USD)' value={sl} set={setSl}/><Num label='Martingale Multiplier' value={martingale} set={setMartingale} step='0.1'/>
-<Num label='Max Stake (USD)' value={maxStake} set={setMaxStake}/><Num label='Max Runs (0 = unlimited)' value={maxRuns} set={setMaxRuns} step='1'/>
-<Num label='Duration (ticks)' value={ticks} set={setTicks} step='1'/>
-<h3>Initial Purchase Rules</h3>
-<RuleEditor title='IF Rule 1' rule={initRule1} setRule={setInitRule1}/><RuleEditor title='ELSE IF Rule 2' rule={initRule2} setRule={setInitRule2}/>
-<Analysis title='Initial Analysis (used if rules OFF)' mode={initMode} setMode={setInitMode} pattern={initPattern} setPattern={setInitPattern} digit={initDigit} setDigit={setInitDigit} op={initOp} setOp={setInitOp} pct={initPct} setPct={setInitPct} count={initTicks} setCount={setInitTicks}/>
-<h3>Recovery Purchase Rules</h3>
-<RuleEditor title='IF Recovery Rule 1' rule={recRule1} setRule={setRecRule1}/><RuleEditor title='ELSE IF Recovery Rule 2' rule={recRule2} setRule={setRecRule2}/>
-<Analysis title='Recovery Analysis (used if rules OFF)' mode={recMode} setMode={setRecMode} pattern={recPattern} setPattern={setRecPattern} digit={recDigit} setDigit={setRecDigit} op={recOp} setOp={setRecOp} pct={recPct} setPct={setRecPct} count={recTicks} setCount={setRecTicks}/>
-<label>Recovery Contract</label><select style={inp} value={recType} onChange={e=>setRecType(e.target.value)}><option value='same'>Same as Initial</option>{contractOptions}</select>
-{recType!=='same'&&needBarrier(recType)&&<><label>Recovery Prediction</label><select style={inp} value={recBarrier} onChange={e=>setRecBarrier(e.target.value)}>{[0,1,2,3,4,5,6,7,8,9].map(n=><option key={n}>{n}</option>)}</select></>}
-{!!digits.length&&<p>Last digits: {digits.join(' ')}</p>}
-<p>Runs: {runs} | Session Profit: <b style={{color:profit>=0?'#00e676':'#ff5252'}}>${profit.toFixed(2)}</b></p><p>{status}</p>
-{!running?<button style={btn} onClick={run}>▶ RUN BOT</button>
-:<button style={{...btn,background:'#ff1744',color:'#fff'}} onClick={()=>{stopRef.current=true;setStatus('Stopping...');}}>■ STOP BOT</button>}
-</div>);};
+const QuickBot = () => {
+    const [symbol, setSymbol] = useState('R_100');
+    const [type, setType] = useState('DIGITOVER');
+    const [barrier, setBarrier] = useState('5');
+
+    const [stake, setStake] = useState('0.35');
+    const [tp, setTp] = useState('5');
+    const [sl, setSl] = useState('10');
+    const [martingale, setMartingale] = useState('2');
+    const [maxStake, setMaxStake] = useState('10');
+    const [maxRuns, setMaxRuns] = useState('0');
+    const [ticks, setTicks] = useState('5');
+
+    const [initMode, setInitMode] = useState('percentage');
+    const [initPattern, setInitPattern] = useState('0,1,2');
+    const [initDigit, setInitDigit] = useState('5');
+    const [initOp, setInitOp] = useState('<');
+    const [initPct, setInitPct] = useState('10');
+    const [initTicks, setInitTicks] = useState('100');
+
+    const [recMode, setRecMode] = useState('percentage');
+    const [recPattern, setRecPattern] = useState('9,8,7');
+    const [recDigit, setRecDigit] = useState('5');
+    const [recOp, setRecOp] = useState('>');
+    const [recPct, setRecPct] = useState('10');
+    const [recTicks, setRecTicks] = useState('100');
+
+    const [recType, setRecType] = useState('same');
+    const [recBarrier, setRecBarrier] = useState('5');
+
+    const [initRule1, setInitRule1] = useState<TRule>(
+        emptyRule('DIGITUNDER', '5')
+    );
+    const [initRule2, setInitRule2] = useState<TRule>(
+        emptyRule('DIGITOVER', '4')
+    );
+    const [recRule1, setRecRule1] = useState<TRule>(
+        emptyRule('DIGITUNDER', '5')
+    );
+    const [recRule2, setRecRule2] = useState<TRule>(
+        emptyRule('DIGITOVER', '4')
+    );
+
+    const [running, setRunning] = useState(false);
+    const [status, setStatus] = useState('Stopped');
+    const [profit, setProfit] = useState(0);
+    const [digits, setDigits] = useState<number[]>([]);
+    const [runs, setRuns] = useState(0);
+
+    const stopRef = React.useRef(false);
+
+    const conditionMet = (
+        ds: number[],
+        mode: string,
+        pattern: string,
+        digit: string,
+        op: string,
+        pct: string
+    ) => {
+        if (mode === 'none') return true;
+        if (!ds.length) return false;
+
+        if (mode === 'pattern') {
+            const pat = pattern
+                .split(/[,\s]+/)
+                .filter(Boolean)
+                .map(Number);
+
+            if (
+                !pat.length ||
+                pat.some(d => !Number.isInteger(d) || d < 0 || d > 9)
+            ) {
+                return false;
+            }
+
+            return (
+                ds.length >= pat.length &&
+                pat.every(
+                    (d, i) => ds[ds.length - pat.length + i] === d
+                )
+            );
+        }
+
+        const percentage =
+            (ds.filter(x => x === Number(digit)).length / ds.length) * 100;
+
+        const target = Number(pct);
+
+        if (!Number.isFinite(target)) return false;
+
+        if (op === '<') return percentage < target;
+        if (op === '>') return percentage > target;
+
+        return Math.abs(percentage - target) < 0.01;
+    };
+
+    const ruleMet = (ds: number[], rule: TRule) => {
+        const n = Math.max(1, Number(rule.count) || 1);
+        const last = ds.slice(-n);
+        const value = Number(rule.value);
+
+        if (last.length < n) return false;
+
+        switch (rule.check) {
+            case 'allGreater':
+                return last.every(d => d > value);
+
+            case 'allLess':
+                return last.every(d => d < value);
+
+            case 'allEven':
+                return last.every(d => d % 2 === 0);
+
+            case 'allOdd':
+                return last.every(d => d % 2 === 1);
+
+            case 'sumGreater':
+                return last.reduce((a, b) => a + b, 0) > value;
+
+            case 'sumLess':
+                return last.reduce((a, b) => a + b, 0) < value;
+
+            case 'contains':
+                return last.includes(value);
+
+            case 'notContains':
+                return !last.includes(value);
+
+            case 'lastEquals':
+                return last[last.length - 1] === value;
+
+            case 'lastGreater':
+                return last[last.length - 1] > value;
+
+            case 'lastLess':
+                return last[last.length - 1] < value;
+
+            default:
+                return false;
+        }
+    };
+
+    const run = async () => {
+        if (running) return;
+
+        const initialStake = Number(stake);
+        const takeProfit = Number(tp);
+        const stopLoss = Number(sl);
+        const multiplier = Number(martingale);
+        const stakeLimit = Number(maxStake);
+        const duration = Number(ticks);
+        const maximumRuns = Number(maxRuns);
+
+        if (
+            !Number.isFinite(initialStake) ||
+            initialStake <= 0 ||
+            !Number.isFinite(takeProfit) ||
+            takeProfit <= 0 ||
+            !Number.isFinite(stopLoss) ||
+            stopLoss <= 0 ||
+            !Number.isFinite(multiplier) ||
+            multiplier < 1 ||
+            !Number.isFinite(stakeLimit) ||
+            stakeLimit < initialStake ||
+            !Number.isInteger(duration) ||
+            duration < 1 ||
+            !Number.isInteger(maximumRuns) ||
+            maximumRuns < 0
+        ) {
+            setStatus('❌ Check your stake, TP, SL, multiplier, max stake and duration.');
+            return;
+        }
+
+        stopRef.current = false;
+        setRunning(true);
+        setProfit(0);
+        setRuns(0);
+        setDigits([]);
+
+        let total = 0;
+        let currentStake = initialStake;
+        let recovery = false;
+        let runCount = 0;
+
+        try {
+            while (!stopRef.current) {
+                if (total >= takeProfit) {
+                    setStatus(`🎯 Take Profit hit: $${total.toFixed(2)}`);
+                    break;
+                }
+
+                if (total <= -Math.abs(stopLoss)) {
+                    setStatus(`🛑 Stop Loss hit: $${total.toFixed(2)}`);
+                    break;
+                }
+
+                if (
+                    maximumRuns > 0 &&
+                    runCount >= maximumRuns
+                ) {
+                    setStatus(`🏁 Max runs reached: ${runCount}`);
+                    break;
+                }
+
+                if (currentStake > stakeLimit) {
+                    setStatus(
+                        `🛑 Max stake reached: $${currentStake.toFixed(2)}`
+                    );
+                    break;
+                }
+
+                const analysisCount = Number(
+                    recovery ? recTicks : initTicks
+                );
+
+                if (
+                    !Number.isInteger(analysisCount) ||
+                    analysisCount < 1 ||
+                    analysisCount > 5000
+                ) {
+                    setStatus('❌ Analysis ticks must be between 1 and 5000.');
+                    break;
+                }
+
+                setStatus(
+                    recovery
+                        ? '🔎 Waiting for recovery condition...'
+                        : '🔎 Waiting for initial condition...'
+                );
+
+                const ds = await getDigits(
+                    symbol,
+                    Math.max(analysisCount, 20)
+                );
+
+                if (stopRef.current) break;
+
+                if (!ds || ds.length === 0) {
+                    setStatus('🟡 Waiting for market data...');
+                    await sleep(1000);
+                    continue;
+                }
+
+                setDigits(ds.slice(-20));
+
+                const rule1 = recovery ? recRule1 : initRule1;
+                const rule2 = recovery ? recRule2 : initRule2;
+
+                const hasRules = rule1.enabled || rule2.enabled;
+
+                const matchedRule =
+                    rule1.enabled && ruleMet(ds, rule1)
+                        ? rule1
+                        : rule2.enabled && ruleMet(ds, rule2)
+                            ? rule2
+                            : null;
+
+                if (hasRules && !matchedRule) {
+                    await sleep(1000);
+                    continue;
+                }
+
+                if (!hasRules) {
+                    const condition = recovery
+                        ? conditionMet(
+                            ds.slice(-analysisCount),
+                            recMode,
+                            recPattern,
+                            recDigit,
+                            recOp,
+                            recPct
+                        )
+                        : conditionMet(
+                            ds.slice(-analysisCount),
+                            initMode,
+                            initPattern,
+                            initDigit,
+                            initOp,
+                            initPct
+                        );
+
+                    if (!condition) {
+                        await sleep(1000);
+                        continue;
+                    }
+                }
+
+                if (stopRef.current) break;
+
+                const useType = matchedRule
+                    ? matchedRule.contract
+                    : recovery && recType !== 'same'
+                        ? recType
+                        : type;
+
+                const useBarrier = matchedRule
+                    ? matchedRule.barrier
+                    : recovery && recType !== 'same'
+                        ? recBarrier
+                        : barrier;
+
+                setStatus(
+                    `Buying ${useType} — stake $${currentStake.toFixed(2)}...`
+                );
+
+                const contract = await buyContract(
+                    symbol,
+                    useType,
+                    Number(currentStake.toFixed(2)),
+                    duration,
+                    needBarrier(useType) ? useBarrier : undefined
+                );
+
+                runCount++;
+                setRuns(runCount);
+
+                setStatus(
+                    `⏳ Contract ${contract.contract_id} running...`
+                );
+
+                // Wait for the current contract to settle.
+                // Stopping prevents another purchase, but does not abandon
+                // the result of an already purchased contract.
+                const result = await waitProfit(contract.contract_id);
+
+                total += result;
+                setProfit(total);
+
+                if (result > 0) {
+                    recovery = false;
+                    currentStake = initialStake;
+
+                    setStatus(
+                        `✅ Win +$${result.toFixed(2)} | Total $${total.toFixed(2)}`
+                    );
+                } else {
+                    recovery = true;
+                    currentStake *= multiplier;
+
+                    setStatus(
+                        `❌ Loss $${result.toFixed(2)} | Next stake $${currentStake.toFixed(2)}`
+                    );
+                }
+
+                if (stopRef.current) break;
+
+                await sleep(500);
+            }
+
+            if (stopRef.current) {
+                setStatus('■ Bot stopped. Current contract has settled.');
+            }
+        } catch (e: any) {
+            setStatus(`❌ ${e?.message || 'Bot failed. Check your connection.'}`);
+        } finally {
+            setRunning(false);
+        }
+    };
+
+    const Analysis = ({
+        title,
+        mode,
+        setMode,
+        pattern,
+        setPattern,
+        digit,
+        setDigit,
+        op,
+        setOp,
+        pct,
+        setPct,
+        count,
+        setCount,
+    }: any) => (
+        <div
+            style={{
+                border: '1px solid #334155',
+                borderRadius: 12,
+                padding: 14,
+                marginBottom: 14,
+            }}
+        >
+            <h3>{title}</h3>
+
+            <label>Analysis Type</label>
+
+            <select
+                style={inp}
+                value={mode}
+                onChange={e => setMode(e.target.value)}
+            >
+                <option value="none">No Analysis (buy immediately)</option>
+                <option value="pattern">Pattern Analysis</option>
+                <option value="percentage">Percentage Analysis</option>
+            </select>
+
+            {mode === 'pattern' && (
+                <>
+                    <label>Last Digits Pattern (e.g. 0,1,2)</label>
+                    <input
+                        style={inp}
+                        value={pattern}
+                        onChange={e => setPattern(e.target.value)}
+                    />
+                </>
+            )}
+
+            {mode === 'percentage' && (
+                <>
+                    <label>Digit</label>
+
+                    <select
+                        style={inp}
+                        value={digit}
+                        onChange={e => setDigit(e.target.value)}
+                    >
+                        {[0,1,2,3,4,5,6,7,8,9].map(n => (
+                            <option key={n} value={n}>{n}</option>
+                        ))}
+                    </select>
+
+                    <label>Condition</label>
+
+                    <select
+                        style={inp}
+                        value={op}
+                        onChange={e => setOp(e.target.value)}
+                    >
+                        <option value="<">Less than</option>
+                        <option value=">">Greater than</option>
+                        <option value="=">Equal to</option>
+                    </select>
+
+                    <Num
+                        label="Percentage %"
+                        value={pct}
+                        set={setPct}
+                    />
+
+                    <Num
+                        label="Analyze Last Ticks"
+                        value={count}
+                        set={setCount}
+                        step="1"
+                    />
+                </>
+            )}
+        </div>
+    );
+
+    const RuleEditor = ({
+        title,
+        rule,
+        setRule,
+    }: {
+        title: string;
+        rule: TRule;
+        setRule: (r: TRule) => void;
+    }) => (
+        <div
+            style={{
+                border: '1px solid #00c853',
+                borderRadius: 12,
+                padding: 14,
+                marginBottom: 14,
+            }}
+        >
+            <label style={{ fontWeight: 900 }}>
+                <input
+                    type="checkbox"
+                    checked={rule.enabled}
+                    onChange={e =>
+                        setRule({
+                            ...rule,
+                            enabled: e.target.checked,
+                        })
+                    }
+                />{' '}
+                {title}
+            </label>
+
+            {rule.enabled && (
+                <>
+                    <Num
+                        label="IF last"
+                        value={rule.count}
+                        set={(v: string) =>
+                            setRule({ ...rule, count: v })
+                        }
+                        step="1"
+                    />
+
+                    <label>Digits condition</label>
+
+                    <select
+                        style={inp}
+                        value={rule.check}
+                        onChange={e =>
+                            setRule({
+                                ...rule,
+                                check: e.target.value,
+                            })
+                        }
+                    >
+                        <option value="allGreater">All greater than</option>
+                        <option value="allLess">All less than</option>
+                        <option value="allEven">All Even</option>
+                        <option value="allOdd">All Odd</option>
+                        <option value="sumGreater">Sum greater than</option>
+                        <option value="sumLess">Sum less than</option>
+                        <option value="contains">Contains digit</option>
+                        <option value="notContains">Does not contain digit</option>
+                        <option value="lastEquals">Last digit equals</option>
+                        <option value="lastGreater">Last digit greater than</option>
+                        <option value="lastLess">Last digit less than</option>
+                    </select>
+
+                    {!['allEven', 'allOdd'].includes(rule.check) && (
+                        <Num
+                            label="Value"
+                            value={rule.value}
+                            set={(v: string) =>
+                                setRule({ ...rule, value: v })
+                            }
+                            step="1"
+                        />
+                    )}
+
+                    <label>THEN Buy</label>
+
+                    <select
+                        style={inp}
+                        value={rule.contract}
+                        onChange={e =>
+                            setRule({
+                                ...rule,
+                                contract: e.target.value,
+                            })
+                        }
+                    >
+                        {contractOptions}
+                    </select>
+
+                    {needBarrier(rule.contract) && (
+                        <>
+                            <label>Prediction</label>
+
+                            <select
+                                style={inp}
+                                value={rule.barrier}
+                                onChange={e =>
+                                    setRule({
+                                        ...rule,
+                                        barrier: e.target.value,
+                                    })
+                                }
+                            >
+                                {[0,1,2,3,4,5,6,7,8,9].map(n => (
+                                    <option key={n} value={n}>{n}</option>
+                                ))}
+                            </select>
+                        </>
+                    )}
+                </>
+            )}
+        </div>
+    );
+
+    const saveConfig = () => {
+        const config = {
+            symbol,
+            type,
+            barrier,
+            stake,
+            tp,
+            sl,
+            martingale,
+            maxStake,
+            maxRuns,
+            ticks,
+            initMode,
+            initPattern,
+            initDigit,
+            initOp,
+            initPct,
+            initTicks,
+            recMode,
+            recPattern,
+            recDigit,
+            recOp,
+            recPct,
+            recTicks,
+            recType,
+            recBarrier,
+            initRule1,
+            initRule2,
+            recRule1,
+            recRule2,
+        };
+
+        const url = URL.createObjectURL(
+            new Blob(
+                [JSON.stringify(config, null, 2)],
+                { type: 'application/json' }
+            )
+        );
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'sk-quick-bot.json';
+        a.click();
+
+        URL.revokeObjectURL(url);
+    };
+
+    const loadConfig = (
+        e: React.ChangeEvent<HTMLInputElement>
+    ) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        file.text().then(content => {
+            try {
+                const d = JSON.parse(content);
+
+                setSymbol(d.symbol ?? 'R_100');
+                setType(d.type ?? 'DIGITOVER');
+                setBarrier(d.barrier ?? '5');
+                setStake(d.stake ?? '0.35');
+                setTp(d.tp ?? '5');
+                setSl(d.sl ?? '10');
+                setMartingale(d.martingale ?? '2');
+                setMaxStake(d.maxStake ?? '10');
+                setMaxRuns(d.maxRuns ?? '0');
+                setTicks(d.ticks ?? '5');
+
+                setInitMode(d.initMode ?? 'percentage');
+                setInitPattern(d.initPattern ?? '0,1,2');
+                setInitDigit(d.initDigit ?? '5');
+                setInitOp(d.initOp ?? '<');
+                setInitPct(d.initPct ?? '10');
+                setInitTicks(d.initTicks ?? '100');
+
+                setRecMode(d.recMode ?? 'percentage');
+                setRecPattern(d.recPattern ?? '9,8,7');
+                setRecDigit(d.recDigit ?? '5');
+                setRecOp(d.recOp ?? '>');
+                setRecPct(d.recPct ?? '10');
+                setRecTicks(d.recTicks ?? '100');
+
+                setRecType(d.recType ?? 'same');
+                setRecBarrier(d.recBarrier ?? '5');
+
+                if (d.initRule1) setInitRule1(d.initRule1);
+                if (d.initRule2) setInitRule2(d.initRule2);
+                if (d.recRule1) setRecRule1(d.recRule1);
+                if (d.recRule2) setRecRule2(d.recRule2);
+
+                setStatus('✅ Configuration loaded');
+            } catch {
+                setStatus('❌ Invalid configuration file');
+            }
+        });
+    };
+
+    return (
+        <div style={box}>
+            <h2>⚡ Quick Bot</h2>
+
+            <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+                <button
+                    style={{ ...btn, position: 'static' }}
+                    onClick={saveConfig}
+                >
+                    💾 Save
+                </button>
+
+                <label
+                    style={{
+                        ...btn,
+                        position: 'static',
+                        textAlign: 'center',
+                    }}
+                >
+                    📂 Load
+                    <input
+                        type="file"
+                        accept=".json"
+                        hidden
+                        onChange={loadConfig}
+                    />
+                </label>
+            </div>
+
+            <h3>Trade Parameters</h3>
+
+            <MarketSelect value={symbol} set={setSymbol} />
+
+            <ContractSelect
+                type={type}
+                setType={setType}
+                barrier={barrier}
+                setBarrier={setBarrier}
+            />
+
+            <h3>Bot Parameters</h3>
+
+            <Num label="Stake (USD)" value={stake} set={setStake} />
+            <Num label="Take Profit (USD)" value={tp} set={setTp} />
+            <Num label="Stop Loss (USD)" value={sl} set={setSl} />
+
+            <Num
+                label="Martingale Multiplier"
+                value={martingale}
+                set={setMartingale}
+                step="0.1"
+            />
+
+            <Num
+                label="Max Stake (USD)"
+                value={maxStake}
+                set={setMaxStake}
+            />
+
+            <Num
+                label="Max Runs (0 = unlimited)"
+                value={maxRuns}
+                set={setMaxRuns}
+                step="1"
+            />
+
+            <Num
+                label="Duration (ticks)"
+                value={ticks}
+                set={setTicks}
+                step="1"
+            />
+
+            <h3>Initial Purchase Rules</h3>
+
+            <RuleEditor
+                title="IF Rule 1"
+                rule={initRule1}
+                setRule={setInitRule1}
+            />
+
+            <RuleEditor
+                title="ELSE IF Rule 2"
+                rule={initRule2}
+                setRule={setInitRule2}
+            />
+
+            <Analysis
+                title="Initial Analysis (used if rules OFF)"
+                mode={initMode}
+                setMode={setInitMode}
+                pattern={initPattern}
+                setPattern={setInitPattern}
+                digit={initDigit}
+                setDigit={setInitDigit}
+                op={initOp}
+                setOp={setInitOp}
+                pct={initPct}
+                setPct={setInitPct}
+                count={initTicks}
+                setCount={setInitTicks}
+            />
+
+            <h3>Recovery Purchase Rules</h3>
+
+            <RuleEditor
+                title="IF Recovery Rule 1"
+                rule={recRule1}
+                setRule={setRecRule1}
+            />
+
+            <RuleEditor
+                title="ELSE IF Recovery Rule 2"
+                rule={recRule2}
+                setRule={setRecRule2}
+            />
+
+            <Analysis
+                title="Recovery Analysis (used if rules OFF)"
+                mode={recMode}
+                setMode={setRecMode}
+                pattern={recPattern}
+                setPattern={setRecPattern}
+                digit={recDigit}
+                setDigit={setRecDigit}
+                op={recOp}
+                setOp={setRecOp}
+                pct={recPct}
+                setPct={setRecPct}
+                count={recTicks}
+                setCount={setRecTicks}
+            />
+
+            <label>Recovery Contract</label>
+
+            <select
+                style={inp}
+                value={recType}
+                onChange={e => setRecType(e.target.value)}
+            >
+                <option value="same">Same as Initial</option>
+                {contractOptions}
+            </select>
+
+            {recType !== 'same' && needBarrier(recType) && (
+                <>
+                    <label>Recovery Prediction</label>
+
+                    <select
+                        style={inp}
+                        value={recBarrier}
+                        onChange={e => setRecBarrier(e.target.value)}
+                    >
+                        {[0,1,2,3,4,5,6,7,8,9].map(n => (
+                            <option key={n} value={n}>{n}</option>
+                        ))}
+                    </select>
+                </>
+            )}
+
+            {!!digits.length && (
+                <p>Last digits: {digits.join(' ')}</p>
+            )}
+
+            <p>
+                Runs: {runs} | Session Profit:{' '}
+                <b style={{ color: profit >= 0 ? '#00e676' : '#ff5252' }}>
+                    ${profit.toFixed(2)}
+                </b>
+            </p>
+
+            <p>{status}</p>
+
+            {!running ? (
+                <button style={btn} onClick={run}>
+                    ▶ RUN BOT
+                </button>
+            ) : (
+                <button
+                    style={{
+                        ...btn,
+                        background: '#ff1744',
+                        color: '#fff',
+                    }}
+                    onClick={() => {
+                        stopRef.current = true;
+                        setStatus('Stopping after current contract settles...');
+                    }}
+                >
+                    ■ STOP BOT
+                </button>
+            )}
+        </div>
+    );
+};
 const SpeedBot=()=>{
 const [symbol,setSymbol]=useState('R_100');const [type,setType]=useState('DIGITOVER');const [barrier,setBarrier]=useState('5');
 const [stake,setStake]=useState('0.35');const [tp,setTp]=useState('5');const [sl,setSl]=useState('10');
@@ -649,144 +1404,1137 @@ border:i===seq.length-1?'2px solid #0a1f44':'2px solid transparent'}}>{s}</span>
 </div>
 </>)}
 </div>);};
-async function scanMarkets(){
-const rows:{market:string;signal:string;pct:number}[]=[];
-for(const [symbol,name] of MARKETS){try{
-const ds=await getDigits(symbol,500);
-const pct=(fn:(d:number)=>boolean)=>(ds.filter(fn).length/ds.length)*100;
-const digitPct=[0,1,2,3,4,5,6,7,8,9].map(d=>pct(x=>x===d));
-const least=digitPct.indexOf(Math.min(...digitPct));
-rows.push({market:name,signal:'Over 2',pct:pct(d=>d>2)},{market:name,signal:'Under 7',pct:pct(d=>d<7)},{market:name,signal:'Even',pct:pct(d=>d%2===0)},{market:name,signal:'Odd',pct:pct(d=>d%2===1)},{market:name,signal:`Differs ${least}`,pct:100-digitPct[least]});
-}catch{}}
-return rows.sort((x,y)=>y.pct-x.pct);}
-const ScannerTool=({title='🤖 AI Scanner'}:{title?:string})=>{
-const [rows,setRows]=useState<{market:string;signal:string;pct:number}[]>([]);
-const [status,setStatus]=useState('Tap scan');const [busy,setBusy]=useState(false);
-const [auto,setAuto]=useState(false);const [stake,setStake]=useState('0.35');const [ticks,setTicks]=useState('5');
-const scan=useCallback(async()=>{setBusy(true);setStatus('Scanning all markets...');
-try{setRows(await scanMarkets());setStatus(`Updated ${new Date().toLocaleTimeString()}`);}
-catch(e:any){setStatus(`❌ ${e?.message||'Failed'}`);}setBusy(false);},[]);
-useEffect(()=>{scan();},[scan]);
-useEffect(()=>{if(!auto)return;const t=setInterval(scan,15000);return()=>clearInterval(t);},[auto,scan]);
-const trade=async(r:{market:string;signal:string;pct:number})=>{
-const symbol=MARKETS.find(m=>m[1]===r.market)?.[0]||'R_100';
-const map:Record<string,[string,string|undefined]>={'Over 2':['DIGITOVER','2'],'Under 7':['DIGITUNDER','7'],'Even':['DIGITEVEN',undefined],'Odd':['DIGITODD',undefined]};
-const t=r.signal.startsWith('Differs')?['DIGITDIFF',r.signal.split(' ')[1]] as [string,string]:map[r.signal];
-if(!t)return;setStatus(`Buying ${r.market} ${r.signal}...`);
-try{const b=await buyContract(symbol,t[0],Number(stake),Number(ticks),t[1]);setStatus(`✅ Bought ${r.signal} #${b.contract_id}`);}
-catch(e:any){setStatus(`❌ ${e?.message||'Failed. Login first.'}`);}};
-return(<div style={box}><h2>{title}</h2><p>{status}</p>
-<Num label='Stake' value={stake} set={setStake}/><Num label='Duration ticks' value={ticks} set={setTicks} step='1'/>
-<label><input type='checkbox' checked={auto} onChange={e=>setAuto(e.target.checked)}/> Auto scan 15s</label>
-<div style={{marginTop:14}}>{rows.slice(0,20).map((r,i)=>(
-<div key={i} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,padding:'10px 12px',marginBottom:8,borderRadius:10,background:i<3?'#052e16':'#020617',border:'1px solid #334155'}}>
-<span>{i+1}. {r.market}</span><b>{r.signal}</b><span style={{color:'#00e676'}}>{r.pct.toFixed(1)}%</span>
-<button onClick={()=>trade(r)} style={{background:'#00c853',border:0,borderRadius:999,padding:'6px 12px',fontWeight:900,cursor:'pointer'}}>Trade</button>
-</div>))}</div>
-<button style={btn} disabled={busy} onClick={scan}>{busy?'⏳ SCANNING...':'🔄 SCAN AGAIN'}</button></div>);};
-const EntryScanner=()=>{
-const pairs=[['Over1 / Under8','1','8'],['Over2 / Under7','2','7'],['Over3 / Under6','3','6']];
-const [pair,setPair]=useState(0);const [depth,setDepth]=useState('3000');const [ticks,setTicks]=useState('3000');
-const [best,setBest]=useState<any>(null);const [status,setStatus]=useState('Not scanned yet');const [busy,setBusy]=useState(false);
-const [stake,setStake]=useState('0.35');
-const scan=async()=>{setBusy(true);setStatus('Scanning markets...');
-try{const [,over,under]=pairs[pair];let top:any=null;
-for(const [symbol,name] of MARKETS){
-const ds=await getDigits(symbol,Math.min(Number(depth)||1000,5000));
-const overPct=(ds.filter(d=>d>Number(over)).length/ds.length)*100;
-const underPct=(ds.filter(d=>d<Number(under)).length/ds.length)*100;
-const cand=overPct>=underPct?{symbol,name,trade:`Over ${over}`,type:'DIGITOVER',barrier:over,pct:overPct}:{symbol,name,trade:`Under ${under}`,type:'DIGITUNDER',barrier:under,pct:underPct};
-if(!top||cand.pct>top.pct)top=cand;}
-setBest(top);setStatus(top?`✅ Best: ${top.name} ${top.trade} ${top.pct.toFixed(1)}%`:'No market found');
-}catch(e:any){setStatus(`❌ ${e?.message||'Failed'}`);}
-setBusy(false);};
-const loadBot=async()=>{if(!best)return setStatus('Scan first');
-setStatus(`Buying ${best.name} ${best.trade}...`);
-try{const b=await buyContract(best.symbol,best.type,Number(stake),5,best.barrier);setStatus(`✅ Scanner Bot bought #${b.contract_id}`);}
-catch(e:any){setStatus(`❌ ${e?.message||'Failed. Login first.'}`);}};
-const lightInp={...inp,background:'#fff',color:'#0f172a'};
-return(<div style={{...box,background:'#f8fafc',color:'#0f172a'}}><h2>Entry Scanner</h2>
-<div style={{background:'linear-gradient(135deg,#082f49,#0e7490)',color:'#fff',borderRadius:16,padding:20,marginBottom:14}}>
-<small>✦ RECOVERY ENGINE</small><h3>Over {pairs[pair][1]} / Under {pairs[pair][2]} Scanner</h3>
-<p>Scans Over {pairs[pair][1]} and Under {pairs[pair][2]} with recovery confirmation.</p></div>
-<div style={{display:'flex',gap:8,marginBottom:14}}>{pairs.map((p,i)=>(
-<button key={p[0]} onClick={()=>setPair(i)} style={{flex:1,padding:12,borderRadius:999,border:'1px solid #cbd5e1',cursor:'pointer',fontWeight:800,background:pair===i?'linear-gradient(90deg,#2563eb,#38bdf8)':'#fff',color:pair===i?'#fff':'#0f172a'}}>{p[0]}</button>))}</div>
-<div style={{display:'flex',gap:12}}>
-<div style={{flex:1}}><label>SCAN DEPTH</label><input style={lightInp} type='number' value={depth} onChange={e=>setDepth(e.target.value)}/></div>
-<div style={{flex:1}}><label>MODE</label><input style={lightInp} value={`O${pairs[pair][1]} / U${pairs[pair][2]}`} readOnly/></div>
-<div style={{flex:1}}><label>TICKS</label><input style={lightInp} type='number' value={ticks} onChange={e=>setTicks(e.target.value)}/></div></div>
-<div style={{display:'flex',gap:12}}>
-<div style={{flex:1}}><label>SELECTED MARKET</label><div style={{padding:14,border:'1px solid #cbd5e1',borderRadius:12,margin:'6px 0 14px'}}>{best?`${best.name} ${best.pct.toFixed(1)}%`:'Scan to find the best market'}</div></div>
-<div style={{flex:1}}><label>TRADE TYPE</label><div style={{padding:14,border:'1px solid #cbd5e1',borderRadius:12,margin:'6px 0 14px'}}>{best?best.trade:'Waiting for scan'}</div></div></div>
-<label>Stake</label><input style={lightInp} type='number' step='0.01' value={stake} onChange={e=>setStake(e.target.value)}/>
-<p>🤖 {status}</p>
-<div style={{display:'flex',gap:10}}>
-<button style={{...btn,background:'linear-gradient(90deg,#2563eb,#38bdf8)',color:'#fff'}} disabled={busy} onClick={scan}>{busy?'⏳ Scanning...':'⌕ Scan Markets'}</button>
-<button style={{...btn,background:'#fff',border:'1px solid #cbd5e1'}} onClick={loadBot}>🤖 Load Scanner Bot</button></div>
-</div>);};
-const AutoTrader=()=>{
-const [stake,setStake]=useState('0.5');const [tp,setTp]=useState('5');const [sl,setSl]=useState('10');const [martingale,setMartingale]=useState('2');
-const [running,setRunning]=useState(false);const [status,setStatus]=useState('Over 2 / Under 8');
-const [profit,setProfit]=useState(0);const [runs,setRuns]=useState(0);const stopRef=React.useRef(false);
-const run=async()=>{
-stopRef.current=false;setRunning(true);setProfit(0);setRuns(0);
-let total=0,currentStake=Number(stake),count=0;
-try{while(!stopRef.current){
-if(total>=Number(tp)){setStatus(`🎯 TP hit $${total.toFixed(2)}`);break;}
-if(total<=-Math.abs(Number(sl))){setStatus(`🛑 SL hit $${total.toFixed(2)}`);break;}
-setStatus('🤖 Scanning Volatility & Jump...');let best:any=null;
-for(const [symbol,name] of MARKETS.filter(m=>m[1].startsWith('Volatility')||m[1].startsWith('Jump'))){
-const ds=await getDigits(symbol,500);
-const over2=(ds.filter(d=>d>2).length/ds.length)*100;
-const under8=(ds.filter(d=>d<8).length/ds.length)*100;
-const cand=over2>=under8?{symbol,name,signal:'Over 2',type:'DIGITOVER',barrier:'2',pct:over2}:{symbol,name,signal:'Under 8',type:'DIGITUNDER',barrier:'8',pct:under8};
-if(!best||cand.pct>best.pct)best=cand;}
-if(!best){await sleep(3000);continue;}
-setStatus(`⚡ ${best.name} ${best.signal} ${best.pct.toFixed(1)}% | $${currentStake.toFixed(2)}`);
-const b=await buyContract(best.symbol,best.type,Number(currentStake.toFixed(2)),5,best.barrier);
-count++;setRuns(count);
-const p=await waitProfit(b.contract_id,stopRef);total+=p;setProfit(total);
-if(p>0){currentStake=Number(stake);setStatus(`✅ Win +$${p.toFixed(2)} | Total $${total.toFixed(2)}`);}
-else{currentStake*=Number(martingale||1);setStatus(`❌ Loss $${p.toFixed(2)} | Recovery $${currentStake.toFixed(2)}`);}
-await sleep(1000);
-}}catch(e:any){setStatus(`❌ ${e?.message||'Failed. Login first.'}`);}
-setRunning(false);};
-const field=(label:string,value:string,set:(v:string)=>void)=>(
-<div style={{flex:1}}><label style={{fontSize:11,letterSpacing:1}}>{label}</label>
-<input style={inp} type='number' step='0.01' value={value} onChange={e=>set(e.target.value)}/></div>);
-return(<div style={{...box,background:'#020617',border:'1px solid #164e63'}}>
-<h2>🧠 Pro <span style={{color:'#22d3ee'}}>AI</span></h2>
-<p style={{color:'#22d3ee',letterSpacing:2,fontSize:12}}>SESSION SETTINGS</p>
-<div style={{display:'flex',gap:12}}>{field('STAKE (USD)',stake,setStake)}{field('MARTINGALE',martingale,setMartingale)}</div>
-<div style={{display:'flex',gap:12}}>{field('TAKE PROFIT (USD)',tp,setTp)}{field('STOP LOSS (USD)',sl,setSl)}</div>
-<div style={{width:170,height:170,margin:'20px auto',borderRadius:'50%',border:'2px solid #22d3ee',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',textAlign:'center',boxShadow:'0 0 40px #0891b2'}}>
-<b style={{fontSize:22}}>PRO AI</b><span style={{fontSize:12}}>Volatility & Jump indices</span></div>
-<p style={{textAlign:'center'}}><b>{status}</b></p>
-<p style={{textAlign:'center'}}>Runs: {runs} | Profit: <b style={{color:profit>=0?'#00e676':'#ff5252'}}>${profit.toFixed(2)}</b></p>
-{!running?<button style={{...btn,background:'linear-gradient(90deg,#22d3ee,#5eead4)'}} onClick={run}>Scan & start</button>
-:<button style={{...btn,background:'#ff1744',color:'#fff'}} onClick={()=>{stopRef.current=true;setStatus('Stopping...');}}>■ STOP</button>}
-</div>);};
-const JournalTool=()=>{
-const [items,setItems]=useState<string[]>(()=>{try{return JSON.parse(localStorage.getItem('sk_journal')||'[]');}catch{return[];}});
-return(<div style={box}><h2>📓 Journal</h2>
-{items.length?items.map((x,i)=><p key={i}>{x}</p>):<p>No trades yet.</p>}
-<button style={btn} onClick={()=>{localStorage.removeItem('sk_journal');setItems([]);}}>🗑 CLEAR</button></div>);};
-const HedgingTool=()=>{
-const [symbol,setSymbol]=useState('R_100');const [pair,setPair]=useState('5,4');
-const [stake,setStake]=useState('1');const [ticks,setTicks]=useState('5');const [status,setStatus]=useState('');
-const [over,under]=pair.split(',');
-const run=async()=>{setStatus('Executing both legs...');try{
-const [a,b]=await Promise.all([buyContract(symbol,'DIGITOVER',Number(stake),Number(ticks),over),buyContract(symbol,'DIGITUNDER',Number(stake),Number(ticks),under)]);
-setStatus(`✅ Over ${over}: ${a.contract_id} | Under ${under}: ${b.contract_id}`);
-}catch(e:any){setStatus(`❌ ${e?.message||'Failed. Login first.'}`);}};
-return(<div style={box}><h2>🛡️ Hedging Tool</h2><p>Buy both sides at the same time.</p>
-<MarketSelect value={symbol} set={setSymbol}/>
-<label>Strategy</label><select style={inp} value={pair} onChange={e=>setPair(e.target.value)}>
-<option value='5,4'>Over 5 / Under 4</option><option value='4,5'>Over 4 / Under 5</option><option value='6,3'>Over 6 / Under 3</option>
-<option value='3,6'>Over 3 / Under 6</option><option value='7,2'>Over 7 / Under 2</option><option value='2,7'>Over 2 / Under 7</option></select>
-<Num label='Stake per leg (USD)' value={stake} set={setStake}/><Num label='Duration (ticks)' value={ticks} set={setTicks} step='1'/>
-<p>Total stake: ${(Number(stake||0)*2).toFixed(2)}</p>{status&&<p>{status}</p>}
-<button style={btn} onClick={run}>EXECUTE HEDGE</button></div>);};
+async function scanMarkets() {
+    const rows: {
+        market: string;
+        signal: string;
+        pct: number;
+    }[] = [];
+
+    for (const [symbol, name] of MARKETS) {
+        try {
+            const ds = await getDigits(symbol, 500);
+
+            // Skip markets with no usable data
+            if (!Array.isArray(ds) || ds.length === 0) {
+                continue;
+            }
+
+            const pct = (fn: (d: number) => boolean) =>
+                (ds.filter(fn).length / ds.length) * 100;
+
+            const digitPct = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(
+                d => pct(x => x === d)
+            );
+
+            const least = digitPct.indexOf(Math.min(...digitPct));
+
+            rows.push(
+                {
+                    market: name,
+                    signal: 'Over 2',
+                    pct: pct(d => d > 2),
+                },
+                {
+                    market: name,
+                    signal: 'Under 7',
+                    pct: pct(d => d < 7),
+                },
+                {
+                    market: name,
+                    signal: 'Even',
+                    pct: pct(d => d % 2 === 0),
+                },
+                {
+                    market: name,
+                    signal: 'Odd',
+                    pct: pct(d => d % 2 === 1),
+                },
+                {
+                    market: name,
+                    signal: `Differs ${least}`,
+                    pct: 100 - digitPct[least],
+                }
+            );
+        } catch (error) {
+            console.error(`Scanner failed for ${name}:`, error);
+        }
+    }
+
+    return rows.sort((a, b) => b.pct - a.pct);
+}
+
+
+const ScannerTool = ({
+    title = '🤖 AI Scanner',
+}: {
+    title?: string;
+}) => {
+    const [rows, setRows] = useState<{
+        market: string;
+        signal: string;
+        pct: number;
+    }[]>([]);
+
+    const [status, setStatus] = useState('Tap scan');
+    const [busy, setBusy] = useState(false);
+    const [auto, setAuto] = useState(false);
+
+    const [stake, setStake] = useState('0.35');
+    const [ticks, setTicks] = useState('5');
+
+    const [trading, setTrading] = useState<string | null>(null);
+
+    const scan = useCallback(async () => {
+        if (busy) return;
+
+        setBusy(true);
+        setStatus('Scanning all markets...');
+
+        try {
+            const results = await scanMarkets();
+
+            setRows(results);
+
+            if (results.length === 0) {
+                setStatus('⚠️ No market data available. Try scanning again.');
+            } else {
+                setStatus(
+                    `✅ Updated ${new Date().toLocaleTimeString()} — ${results.length} signals found`
+                );
+            }
+        } catch (e: any) {
+            setStatus(`❌ ${e?.message || 'Scanning failed'}`);
+        } finally {
+            setBusy(false);
+        }
+    }, [busy]);
+
+    useEffect(() => {
+        void scan();
+        // Initial scan only
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    useEffect(() => {
+        if (!auto) return;
+
+        const timer = setInterval(() => {
+            void scan();
+        }, 15000);
+
+        return () => clearInterval(timer);
+    }, [auto, scan]);
+
+    const trade = async (r: {
+        market: string;
+        signal: string;
+        pct: number;
+    }) => {
+        if (trading) return;
+
+        const stakeValue = Number(stake);
+        const tickValue = Number(ticks);
+
+        if (!Number.isFinite(stakeValue) || stakeValue <= 0) {
+            setStatus('❌ Enter a valid stake greater than zero.');
+            return;
+        }
+
+        if (
+            !Number.isInteger(tickValue) ||
+            tickValue < 1
+        ) {
+            setStatus('❌ Duration must be a whole number of ticks.');
+            return;
+        }
+
+        const symbol =
+            MARKETS.find(m => m[1] === r.market)?.[0] || 'R_100';
+
+        const signalMap: Record<
+            string,
+            [string, string | undefined]
+        > = {
+            'Over 2': ['DIGITOVER', '2'],
+            'Under 7': ['DIGITUNDER', '7'],
+            Even: ['DIGITEVEN', undefined],
+            Odd: ['DIGITODD', undefined],
+        };
+
+        const contract = r.signal.startsWith('Differs ')
+            ? [
+                'DIGITDIFF',
+                r.signal.replace('Differs ', ''),
+            ] as [string, string]
+            : signalMap[r.signal];
+
+        if (!contract) {
+            setStatus('❌ Unsupported signal type.');
+            return;
+        }
+
+        const tradeKey = `${r.market}-${r.signal}`;
+
+        setTrading(tradeKey);
+        setStatus(`Buying ${r.market} ${r.signal}...`);
+
+        try {
+            const result = await buyContract(
+                symbol,
+                contract[0],
+                stakeValue,
+                tickValue,
+                contract[1]
+            );
+
+            setStatus(
+                `✅ Bought ${r.signal} on ${r.market} — Contract #${result.contract_id}`
+            );
+        } catch (e: any) {
+            setStatus(
+                `❌ ${e?.message || 'Trade failed. Check your login and account connection.'}`
+            );
+        } finally {
+            setTrading(null);
+        }
+    };
+
+    return (
+        <div style={box}>
+            <h2>{title}</h2>
+
+            <p>{status}</p>
+
+            <Num
+                label="Stake"
+                value={stake}
+                set={setStake}
+            />
+
+            <Num
+                label="Duration ticks"
+                value={ticks}
+                set={setTicks}
+                step="1"
+            />
+
+            <label style={{ display: 'block', marginTop: 12 }}>
+                <input
+                    type="checkbox"
+                    checked={auto}
+                    onChange={e => setAuto(e.target.checked)}
+                />{' '}
+                Auto scan every 15 seconds
+            </label>
+
+            <div style={{ marginTop: 14 }}>
+                {rows.slice(0, 20).map((r, i) => {
+                    const tradeKey = `${r.market}-${r.signal}`;
+                    const isTrading = trading === tradeKey;
+
+                    return (
+                        <div
+                            key={`${r.market}-${r.signal}`}
+                            style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 8,
+                                padding: '10px 12px',
+                                marginBottom: 8,
+                                borderRadius: 10,
+                                background:
+                                    i < 3 ? '#052e16' : '#020617',
+                                border: '1px solid #334155',
+                                flexWrap: 'wrap',
+                            }}
+                        >
+                            <span>
+                                {i + 1}. {r.market}
+                            </span>
+
+                            <b>{r.signal}</b>
+
+                            <span style={{ color: '#00e676' }}>
+                                {r.pct.toFixed(1)}%
+                            </span>
+
+                            <button
+                                disabled={trading !== null}
+                                onClick={() => void trade(r)}
+                                style={{
+                                    background:
+                                        trading !== null
+                                            ? '#475569'
+                                            : '#00c853',
+                                    color: '#04150a',
+                                    border: 0,
+                                    borderRadius: 999,
+                                    padding: '6px 12px',
+                                    fontWeight: 900,
+                                    cursor:
+                                        trading !== null
+                                            ? 'not-allowed'
+                                            : 'pointer',
+                                }}
+                            >
+                                {isTrading ? '⏳ Buying...' : 'Trade'}
+                            </button>
+                        </div>
+                    );
+                })}
+            </div>
+
+            <button
+                style={btn}
+                disabled={busy}
+                onClick={() => void scan()}
+            >
+                {busy ? '⏳ SCANNING...' : '🔄 SCAN AGAIN'}
+            </button>
+        </div>
+    );
+};
+const EntryScanner = () => {
+    const pairs = [
+        ['Over1 / Under8', '1', '8'],
+        ['Over2 / Under7', '2', '7'],
+        ['Over3 / Under6', '3', '6'],
+    ];
+
+    const [pair, setPair] = useState(0);
+    const [depth, setDepth] = useState('3000');
+    const [ticks, setTicks] = useState('5');
+    const [best, setBest] = useState<any>(null);
+    const [status, setStatus] = useState('Not scanned yet');
+    const [busy, setBusy] = useState(false);
+    const [buying, setBuying] = useState(false);
+    const [stake, setStake] = useState('0.35');
+
+    const scan = async () => {
+        const scanDepth = Number(depth);
+
+        if (!Number.isInteger(scanDepth) || scanDepth < 100 || scanDepth > 5000) {
+            setStatus('❌ Scan depth must be between 100 and 5000.');
+            return;
+        }
+
+        if (busy || buying) return;
+
+        setBusy(true);
+        setBest(null);
+        setStatus('Scanning markets...');
+
+        try {
+            const [, over, under] = pairs[pair];
+            let top: any = null;
+            let scanned = 0;
+
+            for (const [symbol, name] of MARKETS) {
+                try {
+                    const ds = await getDigits(symbol, scanDepth);
+
+                    if (!ds || ds.length === 0) continue;
+
+                    const overPct =
+                        (ds.filter(d => d > Number(over)).length / ds.length) * 100;
+
+                    const underPct =
+                        (ds.filter(d => d < Number(under)).length / ds.length) * 100;
+
+                    const candidate =
+                        overPct >= underPct
+                            ? {
+                                  symbol,
+                                  name,
+                                  trade: `Over ${over}`,
+                                  type: 'DIGITOVER',
+                                  barrier: over,
+                                  pct: overPct,
+                              }
+                            : {
+                                  symbol,
+                                  name,
+                                  trade: `Under ${under}`,
+                                  type: 'DIGITUNDER',
+                                  barrier: under,
+                                  pct: underPct,
+                              };
+
+                    scanned++;
+
+                    if (!top || candidate.pct > top.pct) {
+                        top = candidate;
+                    }
+                } catch (error) {
+                    console.warn(`Entry Scanner: ${name} failed`, error);
+                }
+            }
+
+            setBest(top);
+
+            setStatus(
+                top
+                    ? `✅ Best: ${top.name} ${top.trade} ${top.pct.toFixed(1)}% | ${scanned} markets scanned`
+                    : '❌ No market returned usable tick data.'
+            );
+        } catch (e: any) {
+            setStatus(`❌ ${e?.message || 'Scanning failed.'}`);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const loadBot = async () => {
+        if (!best) {
+            setStatus('❌ Scan first to select a market.');
+            return;
+        }
+
+        const amount = Number(stake);
+        const duration = Number(ticks);
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+            setStatus('❌ Enter a valid stake.');
+            return;
+        }
+
+        if (!Number.isInteger(duration) || duration < 1 || duration > 1000) {
+            setStatus('❌ Duration must be between 1 and 1000 ticks.');
+            return;
+        }
+
+        if (buying || busy) return;
+
+        setBuying(true);
+        setStatus(`Buying ${best.name} ${best.trade}...`);
+
+        try {
+            const b = await buyContract(
+                best.symbol,
+                best.type,
+                amount,
+                duration,
+                best.barrier
+            );
+
+            setStatus(`✅ Scanner Bot bought #${b.contract_id}`);
+        } catch (e: any) {
+            setStatus(`❌ ${e?.message || 'Failed. Login first.'}`);
+        } finally {
+            setBuying(false);
+        }
+    };
+
+    const lightInp = {
+        ...inp,
+        background: '#fff',
+        color: '#0f172a',
+    };
+
+    return (
+        <div style={{ ...box, background: '#f8fafc', color: '#0f172a' }}>
+            <h2>Entry Scanner</h2>
+
+            <div
+                style={{
+                    background: 'linear-gradient(135deg,#082f49,#0e7490)',
+                    color: '#fff',
+                    borderRadius: 16,
+                    padding: 20,
+                    marginBottom: 14,
+                }}
+            >
+                <small>✦ RECOVERY ENGINE</small>
+                <h3>
+                    Over {pairs[pair][1]} / Under {pairs[pair][2]} Scanner
+                </h3>
+                <p>
+                    Scans available markets and compares historical digit
+                    frequencies.
+                </p>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+                {pairs.map((p, i) => (
+                    <button
+                        key={p[0]}
+                        disabled={busy || buying}
+                        onClick={() => {
+                            setPair(i);
+                            setBest(null);
+                            setStatus('Ready to scan.');
+                        }}
+                        style={{
+                            flex: 1,
+                            padding: 12,
+                            borderRadius: 999,
+                            border: '1px solid #cbd5e1',
+                            cursor: 'pointer',
+                            fontWeight: 800,
+                            background:
+                                pair === i
+                                    ? 'linear-gradient(90deg,#2563eb,#38bdf8)'
+                                    : '#fff',
+                            color: pair === i ? '#fff' : '#0f172a',
+                        }}
+                    >
+                        {p[0]}
+                    </button>
+                ))}
+            </div>
+
+            <div style={{ display: 'flex', gap: 12 }}>
+                <div style={{ flex: 1 }}>
+                    <label>SCAN DEPTH</label>
+                    <input
+                        style={lightInp}
+                        type="number"
+                        min="100"
+                        max="5000"
+                        value={depth}
+                        onChange={e => setDepth(e.target.value)}
+                    />
+                </div>
+
+                <div style={{ flex: 1 }}>
+                    <label>MODE</label>
+                    <input
+                        style={lightInp}
+                        value={`O${pairs[pair][1]} / U${pairs[pair][2]}`}
+                        readOnly
+                    />
+                </div>
+
+                <div style={{ flex: 1 }}>
+                    <label>DURATION (TICKS)</label>
+                    <input
+                        style={lightInp}
+                        type="number"
+                        min="1"
+                        max="1000"
+                        value={ticks}
+                        onChange={e => setTicks(e.target.value)}
+                    />
+                </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 12 }}>
+                <div style={{ flex: 1 }}>
+                    <label>SELECTED MARKET</label>
+                    <div
+                        style={{
+                            padding: 14,
+                            border: '1px solid #cbd5e1',
+                            borderRadius: 12,
+                            margin: '6px 0 14px',
+                        }}
+                    >
+                        {best
+                            ? `${best.name} ${best.pct.toFixed(1)}%`
+                            : 'Scan to find the best market'}
+                    </div>
+                </div>
+
+                <div style={{ flex: 1 }}>
+                    <label>TRADE TYPE</label>
+                    <div
+                        style={{
+                            padding: 14,
+                            border: '1px solid #cbd5e1',
+                            borderRadius: 12,
+                            margin: '6px 0 14px',
+                        }}
+                    >
+                        {best ? best.trade : 'Waiting for scan'}
+                    </div>
+                </div>
+            </div>
+
+            <label>Stake (USD)</label>
+            <input
+                style={lightInp}
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={stake}
+                onChange={e => setStake(e.target.value)}
+            />
+
+            <p>🤖 {status}</p>
+
+            <div style={{ display: 'flex', gap: 10 }}>
+                <button
+                    style={{
+                        ...btn,
+                        background: 'linear-gradient(90deg,#2563eb,#38bdf8)',
+                        color: '#fff',
+                    }}
+                    disabled={busy || buying}
+                    onClick={() => void scan()}
+                >
+                    {busy ? '⏳ Scanning...' : '⌕ Scan Markets'}
+                </button>
+
+                <button
+                    style={{
+                        ...btn,
+                        background: '#fff',
+                        border: '1px solid #cbd5e1',
+                    }}
+                    disabled={busy || buying || !best}
+                    onClick={() => void loadBot()}
+                >
+                    {buying ? '⏳ Buying...' : '🤖 Load Scanner Bot'}
+                </button>
+            </div>
+        </div>
+    );
+};
+const AutoTrader = () => {
+    const [stake, setStake] = useState('0.5');
+    const [tp, setTp] = useState('5');
+    const [sl, setSl] = useState('10');
+    const [martingale, setMartingale] = useState('2');
+    const [maxStake, setMaxStake] = useState('10');
+    const [maxRuns, setMaxRuns] = useState('20');
+
+    const [running, setRunning] = useState(false);
+    const [status, setStatus] = useState('Ready to start');
+    const [profit, setProfit] = useState(0);
+    const [runs, setRuns] = useState(0);
+
+    const stopRef = React.useRef(false);
+
+    const run = async () => {
+        const initialStake = Number(stake);
+        const takeProfit = Number(tp);
+        const stopLoss = Number(sl);
+        const multiplier = Number(martingale);
+        const stakeLimit = Number(maxStake);
+        const tradeLimit = Number(maxRuns);
+
+        if (
+            !Number.isFinite(initialStake) ||
+            initialStake <= 0 ||
+            !Number.isFinite(takeProfit) ||
+            takeProfit <= 0 ||
+            !Number.isFinite(stopLoss) ||
+            stopLoss <= 0 ||
+            !Number.isFinite(multiplier) ||
+            multiplier < 1 ||
+            !Number.isFinite(stakeLimit) ||
+            stakeLimit < initialStake ||
+            !Number.isInteger(tradeLimit) ||
+            tradeLimit < 1 ||
+            tradeLimit > 1000
+        ) {
+            setStatus('❌ Check your trading settings.');
+            return;
+        }
+
+        if (running) return;
+
+        stopRef.current = false;
+        setRunning(true);
+        setProfit(0);
+        setRuns(0);
+
+        let total = 0;
+        let currentStake = initialStake;
+        let count = 0;
+
+        try {
+            while (!stopRef.current) {
+                if (total >= takeProfit) {
+                    setStatus(`🎯 Take Profit reached: $${total.toFixed(2)}`);
+                    break;
+                }
+
+                if (total <= -stopLoss) {
+                    setStatus(`🛑 Stop Loss reached: $${total.toFixed(2)}`);
+                    break;
+                }
+
+                if (count >= tradeLimit) {
+                    setStatus(`🏁 Maximum trades reached: ${count}`);
+                    break;
+                }
+
+                if (currentStake > stakeLimit) {
+                    setStatus(
+                        `🛑 Maximum stake reached. Next stake would be $${currentStake.toFixed(2)}.`
+                    );
+                    break;
+                }
+
+                setStatus('🤖 Scanning Volatility and Jump markets...');
+
+                let best: any = null;
+
+                const markets = MARKETS.filter(
+                    m =>
+                        m[1].startsWith('Volatility') ||
+                        m[1].startsWith('Jump')
+                );
+
+                for (const [symbol, name] of markets) {
+                    if (stopRef.current) break;
+
+                    try {
+                        const ds = await getDigits(symbol, 500);
+
+                        if (!ds || ds.length === 0) continue;
+
+                        const over2 =
+                            (ds.filter(d => d > 2).length / ds.length) * 100;
+
+                        const under8 =
+                            (ds.filter(d => d < 8).length / ds.length) * 100;
+
+                        const candidate =
+                            over2 >= under8
+                                ? {
+                                      symbol,
+                                      name,
+                                      signal: 'Over 2',
+                                      type: 'DIGITOVER',
+                                      barrier: '2',
+                                      pct: over2,
+                                  }
+                                : {
+                                      symbol,
+                                      name,
+                                      signal: 'Under 8',
+                                      type: 'DIGITUNDER',
+                                      barrier: '8',
+                                      pct: under8,
+                                  };
+
+                        if (!best || candidate.pct > best.pct) {
+                            best = candidate;
+                        }
+                    } catch (error) {
+                        console.warn(`Pro AI: ${name} scan failed`, error);
+                    }
+                }
+
+                if (stopRef.current) break;
+
+                if (!best) {
+                    setStatus('⚠️ No usable market data. Retrying...');
+                    await sleep(3000);
+                    continue;
+                }
+
+                setStatus(
+                    `⚡ ${best.name} ${best.signal} ${best.pct.toFixed(1)}% | $${currentStake.toFixed(2)}`
+                );
+
+                const b = await buyContract(
+                    best.symbol,
+                    best.type,
+                    Number(currentStake.toFixed(2)),
+                    5,
+                    best.barrier
+                );
+
+                count++;
+                setRuns(count);
+
+                setStatus(`⏳ Waiting for trade #${count} to settle...`);
+
+                // Always wait for an open contract to settle.
+                // Stopping must not turn an open trade into a false loss.
+                const p = await waitProfit(b.contract_id);
+
+                total += p;
+                setProfit(total);
+
+                if (p > 0) {
+                    currentStake = initialStake;
+
+                    setStatus(
+                        `✅ Win +$${p.toFixed(2)} | Total $${total.toFixed(2)}`
+                    );
+                } else {
+                    currentStake *= multiplier;
+
+                    setStatus(
+                        `❌ Result $${p.toFixed(2)} | Recovery stake $${currentStake.toFixed(2)}`
+                    );
+                }
+
+                if (stopRef.current) {
+                    setStatus(
+                        `■ Stopped after open trade settled. Total: $${total.toFixed(2)}`
+                    );
+                    break;
+                }
+
+                if (total >= takeProfit) {
+                    setStatus(`🎯 Take Profit reached: $${total.toFixed(2)}`);
+                    break;
+                }
+
+                if (total <= -stopLoss) {
+                    setStatus(`🛑 Stop Loss reached: $${total.toFixed(2)}`);
+                    break;
+                }
+
+                if (count >= tradeLimit) {
+                    setStatus(`🏁 Maximum trades reached: ${count}`);
+                    break;
+                }
+
+                await sleep(1000);
+            }
+
+            if (stopRef.current && count === 0) {
+                setStatus('■ Stopped. No trade was purchased.');
+            }
+        } catch (e: any) {
+            setStatus(`❌ ${e?.message || 'Trading failed. Check your connection.'}`);
+        } finally {
+            setRunning(false);
+        }
+    };
+
+    const field = (
+        label: string,
+        value: string,
+        set: (v: string) => void
+    ) => (
+        <div style={{ flex: 1, minWidth: 120 }}>
+            <label style={{ fontSize: 11, letterSpacing: 1 }}>
+                {label}
+            </label>
+            <input
+                style={inp}
+                type="number"
+                step="0.01"
+                value={value}
+                onChange={e => set(e.target.value)}
+                disabled={running}
+            />
+        </div>
+    );
+
+    return (
+        <div
+            style={{
+                ...box,
+                background: '#020617',
+                border: '1px solid #164e63',
+            }}
+        >
+            <h2>
+                🧠 Pro <span style={{ color: '#22d3ee' }}>AI</span>
+            </h2>
+
+            <p
+                style={{
+                    color: '#22d3ee',
+                    letterSpacing: 2,
+                    fontSize: 12,
+                }}
+            >
+                SESSION SETTINGS
+            </p>
+
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                {field('STAKE (USD)', stake, setStake)}
+                {field('MARTINGALE', martingale, setMartingale)}
+            </div>
+
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                {field('TAKE PROFIT (USD)', tp, setTp)}
+                {field('STOP LOSS (USD)', sl, setSl)}
+            </div>
+
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                {field('MAXIMUM STAKE (USD)', maxStake, setMaxStake)}
+                {field('MAXIMUM TRADES', maxRuns, setMaxRuns)}
+            </div>
+
+            <div
+                style={{
+                    width: 170,
+                    height: 170,
+                    margin: '20px auto',
+                    borderRadius: '50%',
+                    border: '2px solid #22d3ee',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    boxShadow: '0 0 40px #0891b2',
+                }}
+            >
+                <b style={{ fontSize: 22 }}>PRO AI</b>
+                <span style={{ fontSize: 12 }}>
+                    Volatility & Jump indices
+                </span>
+            </div>
+
+            <p style={{ textAlign: 'center' }}>
+                <b>{status}</b>
+            </p>
+
+            <p style={{ textAlign: 'center' }}>
+                Runs: {runs} | Profit:{' '}
+                <b
+                    style={{
+                        color: profit >= 0 ? '#00e676' : '#ff5252',
+                    }}
+                >
+                    ${profit.toFixed(2)}
+                </b>
+            </p>
+
+            {!running ? (
+                <button
+                    style={{
+                        ...btn,
+                        background: 'linear-gradient(90deg,#22d3ee,#5eead4)',
+                    }}
+                    onClick={() => void run()}
+                >
+                    Scan & Start
+                </button>
+            ) : (
+                <button
+                    style={{
+                        ...btn,
+                        background: '#ff1744',
+                        color: '#fff',
+                    }}
+                    onClick={() => {
+                        stopRef.current = true;
+                        setStatus('Stopping after current trade...');
+                    }}
+                >
+                    ■ STOP
+                </button>
+            )}
+        </div>
+    );
+};
+const JournalTool = () => {
+    const [items, setItems] = useState<string[]>(() => {
+        try {
+            const saved = JSON.parse(
+                localStorage.getItem('sk_journal') || '[]'
+            );
+
+            return Array.isArray(saved)
+                ? saved.filter((item): item is string => typeof item === 'string')
+                : [];
+        } catch {
+            return [];
+        }
+    });
+
+    const clearJournal = () => {
+        if (!confirm('Clear all journal records?')) return;
+
+        localStorage.removeItem('sk_journal');
+        setItems([]);
+    };
+
+    return (
+        <div style={box}>
+            <h2>📓 Trading Journal</h2>
+
+            <p>
+                Recorded trades: <b>{items.length}</b>
+            </p>
+
+            {items.length > 0 ? (
+                <div
+                    style={{
+                        maxHeight: 500,
+                        overflowY: 'auto',
+                    }}
+                >
+                    {items.map((item, index) => (
+                        <div
+                            key={`${index}-${item}`}
+                            style={{
+                                padding: 12,
+                                marginBottom: 8,
+                                borderRadius: 8,
+                                background: '#111827',
+                                color: '#fff',
+                                overflowWrap: 'anywhere',
+                            }}
+                        >
+                            {item}
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <p>No trades recorded yet.</p>
+            )}
+
+            <button
+                style={{
+                    ...btn,
+                    background: '#dc2626',
+                    color: '#fff',
+                }}
+                disabled={items.length === 0}
+                onClick={clearJournal}
+            >
+                🗑 CLEAR JOURNAL
+            </button>
+        </div>
+    );
+};
+const HedgingTool = () => {
+    const [symbol, setSymbol] = useState('R_100');
+    const [pair, setPair] = useState('5,4');
+    const [stake, setStake] = useState('1');
+    const [ticks, setTicks] = useState('5');
+    const [status, setStatus] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    const [over, under] = pair.split(',');
+
+    const run = async () => {
+        const amount = Number(stake);
+        const duration = Number(ticks);
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+            setStatus('❌ Enter a valid stake.');
+            return;
+        }
+
+        if (!Number.isInteger(duration) || duration < 1 || duration > 1000) {
+            setStatus('❌ Duration must be between 1 and 1000 ticks.');
+            return;
+        }
+
+        if (busy) return;
+
+        setBusy(true);
+        setStatus('Executing both hedge legs...');
+
+        let overId: number | undefined;
+        let underId: number | undefined;
+
+        try {
+            const results = await Promise.allSettled([
+                buyContract(
+                    symbol,
+                    'DIGITOVER',
+                    amount,
+                    duration,
+                    over
+                ),
+                buyContract(
+                    symbol,
+                    'DIGITUNDER',
+                    amount,
+                    duration,
+                    under
+                ),
+            ]);
+
+            if (results[0].status === 'fulfilled') {
+                overId = results[0].value.contract_id;
+            }
+
+            if (results[1].status === 'fulfilled') {
+                underId = results[1].value.contract_id;
+            }
+
+            if (overId && underId) {
+                setStatus(
+                    `✅ Both legs purchased. Over ${over}: #${overId} | Under ${under}: #${underId}`
+                );
+            } else if (overId || underId) {
+                setStatus(
+                    `⚠️ Partial hedge. ${
+                        overId ? `Over ${over}: #${overId}` : 'Over failed'
+                    } | ${
+                        underId ? `Under ${under}: #${underId}` : 'Under failed'
+                    }. Check the open contract before retrying.`
+                );
+            } else {
+                const errors = results
+                    .filter(
+                        (r): r is PromiseRejectedResult =>
+                            r.status === 'rejected'
+                    )
+                    .map(r => r.reason?.message || 'Purchase failed');
+
+                setStatus(`❌ Both purchases failed: ${errors.join('; ')}`);
+            }
+        } catch (e: any) {
+            setStatus(`❌ ${e?.message || 'Hedge execution failed.'}`);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div style={box}>
+            <h2>🛡️ Hedging Tool</h2>
+
+            <p>Execute two opposite digit contracts on the selected market.</p>
+
+            <MarketSelect value={symbol} set={setSymbol} />
+
+            <label>Strategy</label>
+
+            <select
+                style={inp}
+                value={pair}
+                onChange={e => setPair(e.target.value)}
+                disabled={busy}
+            >
+                <option value="5,4">Over 5 / Under 4</option>
+                <option value="4,5">Over 4 / Under 5</option>
+                <option value="6,3">Over 6 / Under 3</option>
+                <option value="3,6">Over 3 / Under 6</option>
+                <option value="7,2">Over 7 / Under 2</option>
+                <option value="2,7">Over 2 / Under 7</option>
+            </select>
+
+            <Num
+                label="Stake per leg (USD)"
+                value={stake}
+                set={setStake}
+            />
+
+            <Num
+                label="Duration (ticks)"
+                value={ticks}
+                set={setTicks}
+                step="1"
+            />
+
+            <p>
+                Stake per leg: ${Number(stake || 0).toFixed(2)}
+                <br />
+                Total stake: ${(Number(stake || 0) * 2).toFixed(2)}
+            </p>
+
+            {status && <p>{status}</p>}
+
+            <button
+                style={btn}
+                disabled={busy}
+                onClick={() => void run()}
+            >
+                {busy ? '⏳ EXECUTING...' : 'EXECUTE HEDGE'}
+            </button>
+        </div>
+    );
+};
 const AppWrapper=observer(()=>{
 const {connectionStatus}=useApiBase();
 const {dashboard,load_modal,run_panel,quick_strategy,summary_card,blockly_store}=useStore();
@@ -892,166 +2640,807 @@ else{updateEntry(entry.id,{status:{type:'info',message:'Stopping…'}});
 try{const res=await api_base.api?.send({copy_stop:entry.token.trim()});
 updateEntry(entry.id,res?.error?{status:{type:'error',message:res.error.message}}:{active:false,status:{type:'info',message:'Stopped.'}});
 }catch(err:any){updateEntry(entry.id,{status:{type:'error',message:err?.message||'Error'}});}}},[]);
-const handleTabChange=React.useCallback((tab_index:number)=>{setActiveTab(tab_index);
-const el=TAB_IDS[tab_index]&&document.getElementById(TAB_IDS[tab_index]);
-if(el)setTimeout(()=>el.scrollIntoView({behavior:'smooth',block:'center',inline:'center'}),10);},[active_tab]);
-const handleLoginGeneration=async()=>{const url=await generateOAuthURL();if(url)window.location.replace(url);};
-if(isWelcomeVisible)return <WelcomeScreen onContinue={()=>setIsWelcomeVisible(false)}/>;
-const shownGroups=bot_type==='free'?botGroups:premiumBotGroups;
-return(<React.Fragment>
-<div style={{display:'flex',gap:8,justifyContent:'center',alignItems:'center',position:'fixed',top:6,left:'50%',transform:'translateX(-50%)',zIndex:10000}}>
-<button onClick={()=>setShowSocials(!showSocials)} style={{padding:'6px 14px',borderRadius:999,background:'#00c853',color:'#04150a',border:0,fontWeight:900,cursor:'pointer'}}>Socials ▾</button>
-{showSocials&&SOCIAL_LINKS.map(s=><a key={s.label} href={s.href} target='_blank' rel='noreferrer' style={{padding:'6px 12px',borderRadius:999,background:'#111827',color:'#fff',textDecoration:'none',fontSize:13,fontWeight:700}}>{s.label}</a>)}
-</div>
-<button onClick={()=>setShowAI(true)} style={{position:'fixed',bottom:18,left:'50%',transform:'translateX(-50%)',zIndex:10001,width:64,height:64,borderRadius:'50%',border:0,background:'linear-gradient(135deg,#a855f7,#6366f1)',color:'#fff',fontSize:22,fontWeight:900,cursor:'pointer',boxShadow:'0 0 24px #a855f7'}}>AI</button>
-{showAI&&(
-<div style={{position:'fixed',inset:0,zIndex:10002,background:'rgba(0,0,0,0.85)',display:'flex',alignItems:'center',justifyContent:'center',padding:16}}>
-<div style={{width:'min(560px,100%)',background:'#020617',color:'#fff',border:'1px solid #164e63',borderRadius:16,padding:20}}>
-<div style={{display:'flex',justifyContent:'space-between'}}><h2>🧠 AI Scanner</h2>
-<button onClick={()=>setShowAI(false)} style={{background:'none',border:0,color:'#fff',fontSize:22,cursor:'pointer'}}>✕</button></div>
-<div onClick={()=>{setShowAI(false);handleTabChange(6);}} style={{border:'1px solid #334155',borderRadius:12,padding:16,marginBottom:12,cursor:'pointer'}}>
-<small>01 · ENTRY</small><h3>Entry Scanner</h3><p>Find the market. Load the settings into your bot.</p></div>
-<div onClick={()=>{setShowAI(false);handleTabChange(7);}} style={{border:'1px solid #b45309',borderRadius:12,padding:16,cursor:'pointer'}}>
-<small>02 · PRO</small><h3>Pro AI</h3><p>Auto trading with smart recovery selection.</p></div>
-</div></div>)}
-<div className='main'><div className={classNames('main__container',{'main__container--active':active_tour&&active_tab===DASHBOARD&&!isDesktop})}><div>
-{!isDesktop&&left_tab_shadow&&<span className='tabs-shadow tabs-shadow--left'/>}
-<Tabs active_index={active_tab} className='main__tabs' onTabItemClick={handleTabChange} top>
-<div label={<><DashboardIcon/><Localize i18n_default_text='Dashboard'/></>} id='id-dbot-dashboard'><Dashboard handleTabChange={handleTabChange}/></div>
-```tsx
-<div label={<><FreeBotsIcon/><Localize i18n_default_text='Free Bots'/></>} id='id-free-bots'>
-    <div className='free-bots'>
-        <h2 className='free-bots__heading'>
-            <Localize i18n_default_text='Bots'/>
-        </h2>
+const handleTabChange = React.useCallback((tab_index: number) => {
+    setActiveTab(tab_index);
 
-        <div style={{display:'flex',gap:'10px',justifyContent:'center',margin:'16px 0 24px',flexWrap:'wrap'}}>
+    const el = TAB_IDS[tab_index] && document.getElementById(TAB_IDS[tab_index]);
+
+    if (el) {
+        setTimeout(() => {
+            el.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+                inline: 'center',
+            });
+        }, 10);
+    }
+}, []);
+
+const handleLoginGeneration = async () => {
+    const url = await generateOAuthURL();
+    if (url) window.location.replace(url);
+};
+
+if (isWelcomeVisible) {
+    return <WelcomeScreen onContinue={() => setIsWelcomeVisible(false)} />;
+}
+
+const shownGroups = bot_type === 'free' ? botGroups : premiumBotGroups;
+
+return (
+    <React.Fragment>
+        <div
+            style={{
+                display: 'flex',
+                gap: 8,
+                justifyContent: 'center',
+                alignItems: 'center',
+                position: 'fixed',
+                top: 6,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 10000,
+            }}
+        >
             <button
-                onClick={()=>setBotType('free')}
+                onClick={() => setShowSocials(!showSocials)}
                 style={{
-                    padding:'12px 28px',
-                    borderRadius:'999px',
-                    border:'1px solid #00c853',
-                    cursor:'pointer',
-                    fontWeight:900,
-                    background:bot_type==='free'?'#00c853':'transparent',
-                    color:bot_type==='free'?'#04150a':'#00e676'
+                    padding: '6px 14px',
+                    borderRadius: 999,
+                    background: '#00c853',
+                    color: '#04150a',
+                    border: 0,
+                    fontWeight: 900,
+                    cursor: 'pointer',
                 }}
             >
-                Free Bots
+                Socials ▾
             </button>
 
-            <button
-                onClick={()=>setBotType('premium')}
-                style={{
-                    padding:'12px 28px',
-                    borderRadius:'999px',
-                    border:'1px solid #f5c518',
-                    cursor:'pointer',
-                    fontWeight:900,
-                    background:bot_type==='premium'?'#f5c518':'transparent',
-                    color:bot_type==='premium'?'#1a1400':'#f5c518'
-                }}
-            >
-                Premium Bots
-            </button>
+            {showSocials &&
+                SOCIAL_LINKS.map(s => (
+                    <a
+                        key={s.label}
+                        href={s.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{
+                            padding: '6px 12px',
+                            borderRadius: 999,
+                            background: '#111827',
+                            color: '#fff',
+                            textDecoration: 'none',
+                            fontSize: 13,
+                            fontWeight: 700,
+                        }}
+                    >
+                        {s.label}
+                    </a>
+                ))}
         </div>
 
-        <div className='free-bots__content-wrapper'>
-            {!!myBots.length && (
-                <div className='free-bots__group'>
-                    <h3 className='free-bots__group-label'>Shared Bots</h3>
+        <button
+            onClick={() => setShowAI(true)}
+            style={{
+                position: 'fixed',
+                bottom: 18,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 10001,
+                width: 64,
+                height: 64,
+                borderRadius: '50%',
+                border: 0,
+                background: 'linear-gradient(135deg,#a855f7,#6366f1)',
+                color: '#fff',
+                fontSize: 22,
+                fontWeight: 900,
+                cursor: 'pointer',
+                boxShadow: '0 0 24px #a855f7',
+            }}
+        >
+            AI
+        </button>
 
-                    <ul className='free-bots__content'>
-                        {myBots.map(bot=>(
-                            <li
-                                className='free-bot'
-                                key={bot.filePath}
-                                onClick={()=>handleBotClick(bot)}
-                            >
-                                <div className='free-bot__details'>
-                                    <h3 className='free-bot__title'>
-                                        {bot.title}
-                                    </h3>
-                                    <div className='free-bot__description'>
-                                        Uploaded bot
-                                    </div>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
-                </div>
-            )}
+        {/* AI SCANNER MODAL */}
+        {showAI && (
+            <div
+                onClick={() => setShowAI(false)}
+                style={{
+                    position: 'fixed',
+                    inset: 0,
+                    zIndex: 10002,
+                    background: 'rgba(0,0,0,0.85)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: 16,
+                }}
+            >
+                <div
+                    onClick={event => event.stopPropagation()}
+                    style={{
+                        width: 'min(560px,100%)',
+                        background: '#020617',
+                        color: '#fff',
+                        border: '1px solid #164e63',
+                        borderRadius: 16,
+                        padding: 20,
+                    }}
+                >
+                    <div
+                        style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                        }}
+                    >
+                        <h2>🧠 AI Scanner</h2>
 
-            {shownGroups.length ? (
-                shownGroups.map(group=>(
-                    <div className='free-bots__group' key={group.label}>
-                        <h3 className='free-bots__group-label'>{group.label}</h3>
-
-                        <ul className='free-bots__content'>
-                            {group.bots.map(bot=>(
-                                <li
-                                    className='free-bot'
-                                    key={bot.filePath}
-                                    onClick={()=>handleBotClick(bot)}
-                                >
-                                    <div className='free-bot__details'>
-                                        <h3 className='free-bot__title'>
-                                            {bot.title}
-                                        </h3>
-                                        <div className='free-bot__description'>
-                                            <Localize i18n_default_text='Quick-load XML'/>
-                                        </div>
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
+                        <button
+                            onClick={() => setShowAI(false)}
+                            style={{
+                                background: 'none',
+                                border: 0,
+                                color: '#fff',
+                                fontSize: 22,
+                                cursor: 'pointer',
+                            }}
+                        >
+                            ✕
+                        </button>
                     </div>
-                ))
-            ) : (
-                <div className='free-bots__empty'>
-                    Loading bots…
+
+                    <div
+                        onClick={() => {
+                            setShowAI(false);
+                            handleTabChange(6);
+                        }}
+                        style={{
+                            border: '1px solid #334155',
+                            borderRadius: 12,
+                            padding: 16,
+                            marginBottom: 12,
+                            cursor: 'pointer',
+                        }}
+                    >
+                        <small>01 · ENTRY</small>
+                        <h3>Entry Scanner</h3>
+                        <p>Find the market. Load the settings into your bot.</p>
+                    </div>
+
+                    <div
+                        onClick={() => {
+                            setShowAI(false);
+                            handleTabChange(7);
+                        }}
+                        style={{
+                            border: '1px solid #b45309',
+                            borderRadius: 12,
+                            padding: 16,
+                            cursor: 'pointer',
+                        }}
+                    >
+                        <small>02 · PRO</small>
+                        <h3>Pro AI</h3>
+                        <p>Auto trading with smart recovery selection.</p>
+                    </div>
                 </div>
-            )}
+            </div>
+        )}
+
+        <div className="main">
+            <div
+                className={classNames('main__container', {
+                    'main__container--active':
+                        active_tour && active_tab === DASHBOARD && !isDesktop,
+                })}
+            >
+                <div>
+                    {!isDesktop && left_tab_shadow && (
+                        <span className="tabs-shadow tabs-shadow--left" />
+                    )}
+
+                    <Tabs
+                        active_index={active_tab}
+                        className="main__tabs"
+                        onTabItemClick={handleTabChange}
+                        top
+                    >
+                        <div
+                            label={
+                                <>
+                                    <DashboardIcon />
+                                    <Localize i18n_default_text="Dashboard" />
+                                </>
+                            }
+                            id="id-dbot-dashboard"
+                        >
+                            <Dashboard handleTabChange={handleTabChange} />
+                        </div>
+
+                        {/* FREE AND PREMIUM BOTS */}
+                        <div
+                            label={
+                                <>
+                                    <FreeBotsIcon />
+                                    <Localize i18n_default_text="Free Bots" />
+                                </>
+                            }
+                            id="id-free-bots"
+                        >
+                            <div className="free-bots">
+                                <h2 className="free-bots__heading">
+                                    <Localize i18n_default_text="Bots" />
+                                </h2>
+
+                                <div
+                                    style={{
+                                        display: 'flex',
+                                        gap: 10,
+                                        justifyContent: 'center',
+                                        margin: '16px 0 24px',
+                                        flexWrap: 'wrap',
+                                    }}
+                                >
+                                    <button
+                                        onClick={() => setBotType('free')}
+                                        style={{
+                                            padding: '12px 28px',
+                                            borderRadius: 999,
+                                            border: '1px solid #00c853',
+                                            cursor: 'pointer',
+                                            fontWeight: 900,
+                                            background:
+                                                bot_type === 'free'
+                                                    ? '#00c853'
+                                                    : 'transparent',
+                                            color:
+                                                bot_type === 'free'
+                                                    ? '#04150a'
+                                                    : '#00e676',
+                                        }}
+                                    >
+                                        Free Bots
+                                    </button>
+
+                                    <button
+                                        onClick={() => setBotType('premium')}
+                                        style={{
+                                            padding: '12px 28px',
+                                            borderRadius: 999,
+                                            border: '1px solid #f5c518',
+                                            cursor: 'pointer',
+                                            fontWeight: 900,
+                                            background:
+                                                bot_type === 'premium'
+                                                    ? '#f5c518'
+                                                    : 'transparent',
+                                            color:
+                                                bot_type === 'premium'
+                                                    ? '#1a1400'
+                                                    : '#f5c518',
+                                        }}
+                                    >
+                                        Premium Bots
+                                    </button>
+                                </div>
+
+                                <div className="free-bots__content-wrapper">
+                                    {!!myBots.length && (
+                                        <div className="free-bots__group">
+                                            <h3 className="free-bots__group-label">
+                                                Shared Bots
+                                            </h3>
+
+                                            <ul className="free-bots__content">
+                                                {myBots.map(bot => (
+                                                    <li
+                                                        className="free-bot"
+                                                        key={bot.filePath}
+                                                        onClick={() =>
+                                                            handleBotClick(bot)
+                                                        }
+                                                    >
+                                                        <div className="free-bot__details">
+                                                            <h3 className="free-bot__title">
+                                                                {bot.title}
+                                                            </h3>
+                                                            <div className="free-bot__description">
+                                                                Uploaded bot
+                                                            </div>
+                                                        </div>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    )}
+
+                                    {shownGroups.length ? (
+                                        shownGroups.map(group => (
+                                            <div
+                                                className="free-bots__group"
+                                                key={group.label}
+                                            >
+                                                <h3 className="free-bots__group-label">
+                                                    {group.label}
+                                                </h3>
+
+                                                <ul className="free-bots__content">
+                                                    {group.bots.map(bot => (
+                                                        <li
+                                                            className="free-bot"
+                                                            key={bot.filePath}
+                                                            onClick={() =>
+                                                                handleBotClick(bot)
+                                                            }
+                                                        >
+                                                            <div className="free-bot__details">
+                                                                <h3 className="free-bot__title">
+                                                                    {bot.title}
+                                                                </h3>
+                                                                <div className="free-bot__description">
+                                                                    <Localize i18n_default_text="Quick-load XML" />
+                                                                </div>
+                                                            </div>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <div className="free-bots__empty">
+                                            Loading bots…
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <BotBuilderIcon />
+                                    <Localize i18n_default_text="Bot Builder" />
+                                </>
+                            }
+                            id="id-bot-builder"
+                        />
+
+                        <div
+                            label={
+                                <>
+                                    <QuickBotIcon />
+                                    <Localize i18n_default_text="Quick Bot" />
+                                </>
+                            }
+                            id="id-quick-bot"
+                        >
+                            <QuickBot />
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <QuickBotIcon />
+                                    <Localize i18n_default_text="Speedbot" />
+                                </>
+                            }
+                            id="id-speedbot"
+                        >
+                            <SpeedBot />
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <AnalysisToolIcon />
+                                    <Localize i18n_default_text="Analysis Tool" />
+                                </>
+                            }
+                            id="id-analysis-tool"
+                        >
+                            <DigitAnalysis />
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <AnalysisToolIcon />
+                                    <Localize i18n_default_text="AI Scanner" />
+                                </>
+                            }
+                            id="id-scanner"
+                        >
+                            <EntryScanner />
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <QuickBotIcon />
+                                    <Localize i18n_default_text="Pro AI" />
+                                </>
+                            }
+                            id="id-auto-trading"
+                        >
+                            <AutoTrader />
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <BulkTradingIcon />
+                                    <Localize i18n_default_text="Bulk Trading" />
+                                </>
+                            }
+                            id="id-bulk-trading"
+                        >
+                            <BulkTrader />
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <HedgingIcon />
+                                    <Localize i18n_default_text="Hedging Tool" />
+                                </>
+                            }
+                            id="id-hedging-tool"
+                        >
+                            <HedgingTool />
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <TradingHubIcon />
+                                    <Localize i18n_default_text="Trading Hub" />
+                                </>
+                            }
+                            id="id-trading-hub"
+                        >
+                            <div className="dashboard__chart-wrapper">
+                                <iframe
+                                    src="https://mekop.netlify.app"
+                                    width="100%"
+                                    height={600}
+                                    title="Trading Hub"
+                                    frameBorder={0}
+                                    style={{ border: 'none' }}
+                                />
+                            </div>
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <DTraderIcon />
+                                    <Localize i18n_default_text="Manual Trader" />
+                                </>
+                            }
+                            id="id-dtrader"
+                        >
+                            <div
+                                style={{
+                                    width: '100%',
+                                    height: 'calc(100vh - 56px)',
+                                    overflow: 'hidden',
+                                    position: 'relative',
+                                }}
+                            >
+                                <iframe
+                                    src="https://ddtrader.netlify.app/"
+                                    width="100%"
+                                    style={{
+                                        border: 'none',
+                                        display: 'block',
+                                        position: 'absolute',
+                                        top: '-60px',
+                                        left: 0,
+                                        height: 'calc(100% + 60px)',
+                                    }}
+                                    title="Manual Trader"
+                                    frameBorder={0}
+                                    allow="clipboard-read; clipboard-write"
+                                />
+                            </div>
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <SignalsIcon />
+                                    <Localize i18n_default_text="Signals" />
+                                </>
+                            }
+                            id="id-signals"
+                        >
+                            <ScannerTool title="📡 Signals" />
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <ChartsIcon />
+                                    <Localize i18n_default_text="Charts" />
+                                </>
+                            }
+                            id={
+                                is_chart_modal_visible ||
+                                is_trading_view_modal_visible
+                                    ? 'id-charts--disabled'
+                                    : 'id-charts'
+                            }
+                        >
+                            <Suspense
+                                fallback={
+                                    <ChunkLoader
+                                        message={localize(
+                                            'Please wait, loading chart...'
+                                        )}
+                                    />
+                                }
+                            >
+                                <ChartWrapper show_digits_stats={false} />
+                            </Suspense>
+                        </div>
+
+                        {/* COPY TRADING */}
+                        <div
+                            label={
+                                <>
+                                    <CopyTradingIcon />
+                                    <Localize i18n_default_text="Copy Trading" />
+                                </>
+                            }
+                            id="id-copy-trading"
+                        >
+                            <div className="copy-trading">
+                                <div className="copy-trading__header">
+                                    <div>
+                                        <h2 className="copy-trading__heading">
+                                            Copy Trading
+                                        </h2>
+                                        <p className="copy-trading__description">
+                                            Login Real to copy Demo trader to
+                                            Real. Set min/max stake to control
+                                            size.
+                                        </p>
+                                    </div>
+
+                                    <button
+                                        className="copy-trading__add-btn"
+                                        onClick={handleAddToken}
+                                    >
+                                        + Add Trader
+                                    </button>
+                                </div>
+
+                                <div className="copy-trading__entries">
+                                    {copyEntries.map((entry, idx) => (
+                                        <div
+                                            key={entry.id}
+                                            className={`copy-trading__entry ${
+                                                entry.active
+                                                    ? 'copy-trading__entry--active'
+                                                    : ''
+                                            }`}
+                                        >
+                                            <div className="copy-trading__entry-header">
+                                                <span className="copy-trading__entry-num">
+                                                    Trader {idx + 1}
+                                                </span>
+
+                                                {entry.active && (
+                                                    <span className="copy-trading__live-dot" />
+                                                )}
+
+                                                {copyEntries.length > 1 && (
+                                                    <button
+                                                        className="copy-trading__remove-btn"
+                                                        onClick={() =>
+                                                            handleRemoveEntry(
+                                                                entry
+                                                            )
+                                                        }
+                                                    >
+                                                        ✕
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            <input
+                                                className="copy-trading__token-input"
+                                                type="password"
+                                                placeholder="Read-Only API token"
+                                                value={entry.token}
+                                                onChange={e =>
+                                                    updateEntry(entry.id, {
+                                                        token: e.target.value,
+                                                    })
+                                                }
+                                                disabled={entry.active}
+                                                autoComplete="off"
+                                            />
+
+                                            <input
+                                                className="copy-trading__label-input"
+                                                type="text"
+                                                placeholder="Label (optional)"
+                                                value={entry.label}
+                                                onChange={e =>
+                                                    updateEntry(entry.id, {
+                                                        label: e.target.value,
+                                                    })
+                                                }
+                                                disabled={entry.active}
+                                            />
+
+                                            <input
+                                                className="copy-trading__label-input"
+                                                type="number"
+                                                min="0"
+                                                step="0.01"
+                                                placeholder="Min stake (optional)"
+                                                value={entry.minStake}
+                                                onChange={e =>
+                                                    updateEntry(entry.id, {
+                                                        minStake: e.target.value,
+                                                    })
+                                                }
+                                                disabled={entry.active}
+                                            />
+
+                                            <input
+                                                className="copy-trading__label-input"
+                                                type="number"
+                                                min="0"
+                                                step="0.01"
+                                                placeholder="Max stake (optional)"
+                                                value={entry.maxStake}
+                                                onChange={e =>
+                                                    updateEntry(entry.id, {
+                                                        maxStake: e.target.value,
+                                                    })
+                                                }
+                                                disabled={entry.active}
+                                            />
+
+                                            <div className="copy-trading__entry-footer">
+                                                {entry.status && (
+                                                    <span
+                                                        className={`copy-trading__status copy-trading__status--${entry.status.type}`}
+                                                    >
+                                                        {entry.status.message}
+                                                    </span>
+                                                )}
+
+                                                <button
+                                                    className={`copy-trading__action-btn ${
+                                                        entry.active
+                                                            ? 'copy-trading__action-btn--stop'
+                                                            : 'copy-trading__action-btn--start'
+                                                    }`}
+                                                    onClick={() =>
+                                                        handleToggleCopy(entry)
+                                                    }
+                                                    disabled={
+                                                        !entry.token.trim() &&
+                                                        !entry.active
+                                                    }
+                                                >
+                                                    {entry.active
+                                                        ? 'Stop'
+                                                        : 'Start Copying'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <SignalsIcon />
+                                    <Localize i18n_default_text="Journal" />
+                                </>
+                            }
+                            id="id-journal"
+                        >
+                            <JournalTool />
+                        </div>
+
+                        <div
+                            label={
+                                <>
+                                    <TutorialsIcon />
+                                    <Localize i18n_default_text="Tutorials" />
+                                </>
+                            }
+                            id="id-tutorials"
+                        >
+                            <div className="tutorials-wrapper">
+                                <Suspense
+                                    fallback={
+                                        <ChunkLoader
+                                            message={localize(
+                                                'Please wait, loading tutorials...'
+                                            )}
+                                        />
+                                    }
+                                >
+                                    <Tutorial
+                                        handleTabChange={handleTabChange}
+                                    />
+                                </Suspense>
+                            </div>
+                        </div>
+                    </Tabs>
+
+                    {!isDesktop && right_tab_shadow && (
+                        <span className="tabs-shadow tabs-shadow--right" />
+                    )}
+                </div>
+            </div>
         </div>
-    </div>
-</div>
-```
-<div label={<><BotBuilderIcon/><Localize i18n_default_text='Bot Builder'/></>} id='id-bot-builder'/>
-<div label={<><QuickBotIcon/><Localize i18n_default_text='Quick Bot'/></>} id='id-quick-bot'><QuickBot/></div>
-<div label={<><QuickBotIcon/><Localize i18n_default_text='Speedbot'/></>} id='id-speedbot'><SpeedBot/></div>
-<div label={<><AnalysisToolIcon/><Localize i18n_default_text='Analysis Tool'/></>} id='id-analysis-tool'><DigitAnalysis/></div>
-<div label={<><AnalysisToolIcon/><Localize i18n_default_text='AI Scanner'/></>} id='id-scanner'><EntryScanner/></div>
-<div label={<><QuickBotIcon/><Localize i18n_default_text='Pro AI'/></>} id='id-auto-trading'><AutoTrader/></div>
-<div label={<><BulkTradingIcon/><Localize i18n_default_text='Bulk Trading'/></>} id='id-bulk-trading'><BulkTrader/></div>
-<div label={<><HedgingIcon/><Localize i18n_default_text='Hedging Tool'/></>} id='id-hedging-tool'><HedgingTool/></div>
-<div label={<><TradingHubIcon/><Localize i18n_default_text='Trading Hub'/></>} id='id-trading-hub'><div className='dashboard__chart-wrapper'><iframe src='https://mekop.netlify.app' width='100%' height={600} title='Trading Hub' frameBorder={0} style={{border:'none'}}/></div></div>
-<div label={<><DTraderIcon/><Localize i18n_default_text='Manual Trader'/></>} id='id-dtrader'><div style={{width:'100%',height:'calc(100vh - 56px)',overflow:'hidden',position:'relative'}}>
-<iframe src='https://ddtrader.netlify.app/' width='100%' style={{border:'none',display:'block',position:'absolute',top:'-60px',left:0,width:'100%',height:'calc(100% + 60px)'}} title='Manual Trader' frameBorder={0} allow='clipboard-read; clipboard-write'/></div></div>
-<div label={<><SignalsIcon/><Localize i18n_default_text='Signals'/></>} id='id-signals'><ScannerTool title='📡 Signals'/></div>
-<div label={<><ChartsIcon/><Localize i18n_default_text='Charts'/></>} id={is_chart_modal_visible||is_trading_view_modal_visible?'id-charts--disabled':'id-charts'}><Suspense fallback={<ChunkLoader message={localize('Please wait, loading chart...')}/>}> <ChartWrapper show_digits_stats={false}/></Suspense></div>
-<div label={<><CopyTradingIcon/><Localize i18n_default_text='Copy Trading'/></>} id='id-copy-trading'><div className='copy-trading'>
-<div className='copy-trading__header'><div><h2 className='copy-trading__heading'>Copy Trading</h2><p className='copy-trading__description'>Login Real to copy Demo trader to Real. Set min/max stake to control size.</p></div>
-<button className='copy-trading__add-btn' onClick={handleAddToken}>+ Add Trader</button></div>
-<div className='copy-trading__entries'>{copyEntries.map((entry,idx)=>(
-<div key={entry.id} className={`copy-trading__entry ${entry.active?'copy-trading__entry--active':''}`}>
-<div className='copy-trading__entry-header'><span className='copy-trading__entry-num'>Trader {idx+1}</span>{entry.active&&<span className='copy-trading__live-dot'/>}
-{copyEntries.length>1&&<button className='copy-trading__remove-btn' onClick={()=>handleRemoveEntry(entry)}>✕</button>}</div>
-<input className='copy-trading__token-input' type='text' placeholder='Read-Only API token' value={entry.token} onChange={e=>updateEntry(entry.id,{token:e.target.value})} disabled={entry.active}/>
-<input className='copy-trading__label-input' type='text' placeholder='Label (optional)' value={entry.label} onChange={e=>updateEntry(entry.id,{label:e.target.value})} disabled={entry.active}/>
-<input className='copy-trading__label-input' type='number' step='0.01' placeholder='Min stake (optional)' value={entry.minStake} onChange={e=>updateEntry(entry.id,{minStake:e.target.value})} disabled={entry.active}/>
-<input className='copy-trading__label-input' type='number' step='0.01' placeholder='Max stake (optional)' value={entry.maxStake} onChange={e=>updateEntry(entry.id,{maxStake:e.target.value})} disabled={entry.active}/>
-<div className='copy-trading__entry-footer'>{entry.status&&<span className={`copy-trading__status copy-trading__status--${entry.status.type}`}>{entry.status.message}</span>}
-<button className={`copy-trading__action-btn ${entry.active?'copy-trading__action-btn--stop':'copy-trading__action-btn--start'}`} onClick={()=>handleToggleCopy(entry)} disabled={!entry.token.trim()&&!entry.active}>{entry.active?'Stop':'Start Copying'}</button></div>
-</div>))}</div></div></div>
-<div label={<><SignalsIcon/><Localize i18n_default_text='Journal'/></>} id='id-journal'><JournalTool/></div>
-<div label={<><TutorialsIcon/><Localize i18n_default_text='Tutorials'/></>} id='id-tutorials'><div className='tutorials-wrapper'><Suspense fallback={<ChunkLoader message={localize('Please wait, loading tutorials...')}/>}> <Tutorial handleTabChange={handleTabChange}/></Suspense></div></div>
-</Tabs>
-{!isDesktop&&right_tab_shadow&&<span className='tabs-shadow tabs-shadow--right'/>}
-</div></div></div>
-<DesktopWrapper><div className='main__run-strategy-wrapper' style={{top:'110px'}}><RunStrategy/><RunPanel/></div><ChartModal/><TradingViewModal/></DesktopWrapper>
-<MobileWrapper>{!is_open&&<RunPanel/>}</MobileWrapper>
-<Dialog cancel_button_text={cancel_button_text||localize('Cancel')} className='dc-dialog__wrapper--fixed' confirm_button_text={ok_button_text||localize('Ok')} has_close_icon is_mobile_full_width={false} is_visible={is_dialog_open} onCancel={onCancelButtonClick} onClose={onCloseDialog} onConfirm={onOkButtonClick||onCloseDialog} portal_element_id='modal_root' title={title} login={handleLoginGeneration} dismissable={dismissable} is_closed_on_cancel={is_closed_on_cancel}>{message}</Dialog>
-{(()=>{const p=getTradeTypeModalProps();return <TradeTypeConfirmationModal is_visible={p.is_visible} trade_type_display_name={p.trade_type_display_name} current_trade_type={p.current_trade_type} current_trade_type_display_name={p.current_trade_type_display_name} onConfirm={p.onConfirm} onCancel={p.onCancel}/>;})()}
-</React.Fragment>);});
+
+        <DesktopWrapper>
+            <div
+                className="main__run-strategy-wrapper"
+                style={{ top: '110px' }}
+            >
+                <RunStrategy />
+                <RunPanel />
+            </div>
+
+            <ChartModal />
+            <TradingViewModal />
+        </DesktopWrapper>
+
+        <MobileWrapper>
+            {!is_open && <RunPanel />}
+        </MobileWrapper>
+
+        <Dialog
+            cancel_button_text={cancel_button_text || localize('Cancel')}
+            className="dc-dialog__wrapper--fixed"
+            confirm_button_text={ok_button_text || localize('Ok')}
+            has_close_icon
+            is_mobile_full_width={false}
+            is_visible={is_dialog_open}
+            onCancel={onCancelButtonClick}
+            onClose={onCloseDialog}
+            onConfirm={onOkButtonClick || onCloseDialog}
+            portal_element_id="modal_root"
+            title={title}
+            login={handleLoginGeneration}
+            dismissable={dismissable}
+            is_closed_on_cancel={is_closed_on_cancel}
+        >
+            {message}
+        </Dialog>
+
+        {(() => {
+            const p = getTradeTypeModalProps();
+
+            return (
+                <TradeTypeConfirmationModal
+                    is_visible={p.is_visible}
+                    trade_type_display_name={p.trade_type_display_name}
+                    current_trade_type={p.current_trade_type}
+                    current_trade_type_display_name={
+                        p.current_trade_type_display_name
+                    }
+                    onConfirm={p.onConfirm}
+                    onCancel={p.onCancel}
+                />
+            );
+        })()}
+    </React.Fragment>
+);
+});
+
 export default AppWrapper;
